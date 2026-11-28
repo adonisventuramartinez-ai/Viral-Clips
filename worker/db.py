@@ -727,9 +727,29 @@ def apply_connections(force=False, every=120):
 
 
 # ----------------------------------------------------------------------------- Parte 11: siempre activo
+LIVE_ACTIVE = ("downloading", "recording", "transcribing", "analyzing", "clipping")
+
+
+def close_stale_live():
+    """Al arrancar (o al reiniciar el contenedor) ningún directo puede seguir grabando: ese proceso murió con el worker.
+    Cierra las fuentes que quedaron 'Grabando' y sus jobs, y limpia el pedido de parada para que el próximo directo arranque limpio."""
+    rows = (sb.table("sources").select("id,title")
+            .eq("kind", "live").in_("status", list(LIVE_ACTIVE)).execute().data or [])
+    if not rows:
+        return 0
+    ids = [r["id"] for r in rows]
+    for sid in ids:
+        has_clips = sb.table("clips").select("id", count="exact").eq("source_id", sid).execute().count
+        set_source(sid, status="done" if has_clips else "stopped", stop_requested=False, error=None)
+        sb.table("jobs").update({"status": "done", "locked_at": None}).eq("source_id", sid).in_("status", ["queued", "running"]).execute()
+    print(f"Directos cerrados al arrancar: {len(ids)} (el worker se había reiniciado).", flush=True)
+    return len(ids)
+
+
 def recover_on_start():
     """Al arrancar el contenedor: los trabajos de video/clip que quedaron 'running' por un reinicio vuelven a la cola YA (no esperan 3 h).
-    Los directos (record) no se tocan: un directo que se cortó no se puede retomar. Devuelve cuántos devolvió."""
+    Los directos (record) NO se reintentan: se cierran para que la web no los muestre 'Grabando' para siempre. Devuelve cuántos devolvió."""
+    close_stale_live()
     rows = sb.table("jobs").select("id,attempts,source_id,type").eq("status", "running").in_("type", ["download", "clip", "transform", "text_to_video"]).execute().data or []
     n = 0
     for r in rows:
