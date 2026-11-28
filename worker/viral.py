@@ -140,7 +140,7 @@ def verdict(score, risks=()):
     return "rejected"
 
 
-def hashtag_mix(ai_tags, base_tags=(), show="", limit=6):
+def hashtag_mix(ai_tags, base_tags=(), show="", limit=5):
     """Mezcla ideal: 1 amplio (#fyp), 1-2 del programa/nicho, el resto del tema. Sin repetidos, sin espacios, con #."""
     def clean(t):
         t = "#" + re.sub(r"[^\w]", "", str(t).replace(" ", ""), flags=re.U).lstrip("#")
