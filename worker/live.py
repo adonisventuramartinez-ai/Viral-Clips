@@ -73,10 +73,12 @@ def render_original_live(win, t, out, work):
         cmd += ["-filter_complex", graph, "-map", "[out]", "-map", f"{audio_idx}:a:0"]
     else:
         cmd += ["-vf", vf, "-map", "0:v:0", "-map", f"{audio_idx}:a:0"]
-    cmd += ["-c:v", "libx264", "-preset", config.CLIP_PRESET, "-crf", str(config.CLIP_CRF),
+    # Esta copia intermedia se vuelve a codificar en wrap_clip: aquí manda la velocidad, no la calidad final.
+    # Mientras se graba el directo hay transcripción y IA compitiendo por CPU; veryfast+crf16 se pasaba de 300 s.
+    cmd += ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "20",
             "-maxrate", str(cap), "-bufsize", str(cap * 2), "-pix_fmt", "yuv420p",
             "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(norm)]
-    r = subprocess.run(cmd, capture_output=True, text=True, timeout=max(300, int((t["end"] - t["mstart"]) * 4)))
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=max(900, int((t["end"] - t["mstart"]) * 8)))
     if r.returncode != 0 or not norm.exists():
         raise RuntimeError("No pude normalizar el clip en vivo: " + (r.stderr or "")[-300:])
     ocfg = original.load(Path(work), content_type=str((t.get("profile") or {}).get("name") or "podcast"))
