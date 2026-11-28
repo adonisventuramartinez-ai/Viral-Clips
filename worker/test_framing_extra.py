@@ -27,7 +27,7 @@ def swap(i):
     l = i < 30
     return [(0.2, 0.08, 6 if l else 0.3), (0.8, 0.08, 0.3 if l else 6)]
 k = framing.plan(samples(swap, 60), CROP)
-assert k[-1][0] < 10.0 + 3.0, k
+assert k[-2][0] < 10.0 + 3.0, k   # la última clave es la del final del clip, no el cambio
 
 # 4) _load nunca revienta aunque falten los .xml de OpenCV
 assert framing._load()[0] in ("cv2", "sk")
