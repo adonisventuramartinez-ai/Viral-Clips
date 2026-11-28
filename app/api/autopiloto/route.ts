@@ -43,7 +43,7 @@ async function enCola(pageIds: string[]): Promise<QueueItem[]> {
     .from("posts")
     .select("id,clip_id,network,status,scheduled_at,error")
     .in("network", nets)
-    .in("status", ["queued", "publishing", "error"])
+    .in("status", ["queued", "publishing", "error", "published"])
     .order("scheduled_at", { ascending: true })
     .limit(30);
   if (error || !posts?.length) return [];

@@ -175,7 +175,7 @@ export default function Autopiloto() {
         Clips programados <small style={{ color: "var(--muted)", fontWeight: 400 }}>({data?.queue?.length ?? 0})</small>
       </h3>
       <p style={{ fontSize: 13, color: "var(--muted)", marginTop: -8 }}>
-        Los clips que el worker ya dejó en la cola. “Publicar ahora” los adelanta sin esperar la hora elegida.
+        Clips en cola y ya publicados por el piloto. “Publicar ahora” adelanta los que siguen esperando su hora.
       </p>
       <div className="card" style={{ display: "grid", gap: 10 }}>
         {(data?.queue ?? []).length === 0 && (
@@ -190,8 +190,8 @@ export default function Autopiloto() {
               <b style={{ fontSize: 14 }}>🎬 {q.title}</b>
               <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 3 }}>
                 📘 {q.page} · 🕒 {new Date(q.scheduled_at).toLocaleString()} ·{" "}
-                <span style={{ color: q.status === "error" ? "#ef4444" : q.status === "publishing" ? "var(--cyan2)" : "var(--muted)" }}>
-                  {q.status === "queued" ? "En cola" : q.status === "publishing" ? "Publicando…" : "Con error"}
+                <span style={{ color: q.status === "error" ? "#ef4444" : q.status === "publishing" ? "var(--cyan2)" : q.status === "published" ? "var(--emerald)" : "var(--muted)" }}>
+                  {q.status === "queued" ? "En cola" : q.status === "publishing" ? "Publicando…" : q.status === "published" ? "✅ Publicado" : "Con error"}
                 </span>
               </div>
               {q.error && <div style={{ fontSize: 12, color: "#ef4444", marginTop: 2 }}>{q.error}</div>}
