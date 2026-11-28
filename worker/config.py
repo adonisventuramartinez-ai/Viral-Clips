@@ -402,6 +402,8 @@ QUEUE_CLIP_DAYS = int(os.environ.get("QUEUE_CLIP_DAYS") or 3)              # sol
 POSTER_SECONDS = int(os.environ.get("POSTER_SECONDS") or 30)               # cada cuánto revisa si hay algo que publicar
 AUTOQUEUE_TICK_SECONDS = int(os.environ.get("AUTOQUEUE_TICK_SECONDS") or 60)  # cada cuánto arma la cola el piloto (antes 2 min)
 AUTOPILOT_FRESH_MIN = int(os.environ.get("AUTOPILOT_FRESH_MIN") or 20)      # clip nuevo = publicar ya, sin esperar la "mejor hora"
+AUTOPILOT_GAP_MIN = max(15, int(os.environ.get("AUTOPILOT_GAP_MIN") or 60))  # 1 clip por hora por página: no comerse el alcance entre clips
+DEDUPE_OVERLAP = min(0.9, max(0.1, float(os.environ.get("DEDUPE_OVERLAP") or 0.35)))  # mismo momento = traslape de ventanas
 # Instagram Reels (Graph API): cuenta Business/Creator enlazada a tu página. El token de la página sirve.
 IG_USER_ID = os.environ.get("IG_USER_ID", "").strip()
 IG_TOKEN = (os.environ.get("IG_TOKEN") or os.environ.get("FB_PAGE_TOKEN") or "").strip()

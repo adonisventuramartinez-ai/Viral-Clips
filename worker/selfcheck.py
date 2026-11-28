@@ -77,8 +77,9 @@ def run():
 
     names = llm.configured()
     if not names:
-        fatal.append("No hay ninguna llave de IA en worker/.env. Pon al menos una: GROQ_KEYS (console.groq.com), "
-                     "CEREBRAS_API_KEY, GEMINI_API_KEY, MISTRAL_API_KEY, OPENROUTER_API_KEY o GITHUB_MODELS_TOKEN.")
+        warn.append("No hay ninguna llave de IA en worker/.env. El worker sigue en modo local: transcribe con Whisper "
+                    "y genera textos con reglas. Para usar IA, agrega GROQ_KEYS, CEREBRAS_API_KEY, GEMINI_API_KEY, "
+                    "MISTRAL_API_KEY, OPENROUTER_API_KEY o GITHUB_MODELS_TOKEN.")
     else:
         print("Probando las llaves de IA (una petición mínima a cada una)…", flush=True)
         results = llm.check_all()
@@ -86,7 +87,8 @@ def run():
             mark = {"ok": "✓", "cupo": "⏳", "mala": "✗"}[state]
             print(f"  {mark} {name}: {detail}", flush=True)
         if not any(st in ("ok", "cupo") for _, st, _ in results):
-            fatal.append("Ninguna llave de IA funciona (mira la lista de arriba). Corrige al menos una en worker/.env.")
+            warn.append("Ninguna llave de IA funciona (mira la lista de arriba). El worker sigue en modo local "
+                        "(Whisper + reglas); corrige una llave en worker/.env para volver a usar IA.")
         elif sum(1 for _, st, _ in results if st == "ok") == 1:
             warn.append("Solo 1 proveedor de IA funciona: si se queda sin cupo no habrá a quién cambiar. Agrega otra llave (ver .env.example).")
 

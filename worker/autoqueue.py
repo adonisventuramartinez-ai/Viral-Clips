@@ -42,14 +42,15 @@ def plan(clips, taken, networks, now=None, pending=None, max_ahead_days=None, ma
     ordenados = sorted(clips, key=lambda c: -float(((c.get("viral") or {}).get("score")) or c.get("viral_score") or 0))
     if fresh:
         base = now + timedelta(minutes=1)   # al worker le quedan ~30 s para recogerlo; 1 min da margen sin matar la frescura
+        gap = timedelta(minutes=config.AUTOPILOT_GAP_MIN)  # 1 clip por hora por página: no competir por el alcance
         for c in ordenados:
             for pagina, n in enumerate(networks):
                 if count[n] >= cap:
                     continue
-                # 45 s entre páginas del mismo clip (no parecer spam) y 45 s entre clips de una misma página
-                cand = base + timedelta(seconds=45 * pagina)
-                while any(abs(cand - b) < timedelta(seconds=45) for b in busy[n]):
-                    cand += timedelta(seconds=45)
+                # Un clip por hora como mínimo en la misma página, aunque lleguen varios momentos buenos juntos.
+                cand = base + gap * pagina
+                while any(abs(cand - b) < gap for b in busy[n]):
+                    cand += gap
                 busy[n].append(cand)
                 count[n] += 1
                 out.append({"clip_id": c["id"], "network": n, "scheduled_at": cand.isoformat()})

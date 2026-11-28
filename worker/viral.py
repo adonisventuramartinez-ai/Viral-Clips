@@ -148,8 +148,11 @@ def verdict(score, risks=()):
     return "rejected"
 
 
-def hashtag_mix(ai_tags, base_tags=(), show="", limit=5):
-    """Mezcla ideal: 1 amplio (#fyp), 1-2 del programa/nicho, el resto del tema. Sin repetidos, sin espacios, con #."""
+BRAND_TAGS = ["#lacasadealofoke3", "#casaalofoke"]
+
+
+def hashtag_mix(ai_tags, base_tags=(), show="", limit=6):
+    """Marca primero (#lacasadealofoke3 #casaalofoke), luego los del tema. Sin #fyp genérico ni repetidos."""
     def clean(t):
         t = "#" + re.sub(r"[^\w]", "", str(t).replace(" ", ""), flags=re.U).lstrip("#")
         return t if 3 <= len(t) <= 30 else None
@@ -160,14 +163,13 @@ def hashtag_mix(ai_tags, base_tags=(), show="", limit=5):
         if t and t.lower() not in seen:
             seen.add(t.lower())
             out.append(t)
-    add("#fyp")   # único hashtag amplio: #viral y compañía se descartan abajo para no diluir el alcance
-    if show:
-        add(show.replace(" ", ""))
+    for t in BRAND_TAGS:
+        add(t)
     for t in list(base_tags or []) + list(ai_tags or []):
         if len(out) >= limit:
             break
-        if str(t).lower().lstrip("#") in {b.lstrip("#") for b in BROAD_TAGS} and any(o.lower() in BROAD_TAGS for o in out):
-            continue   # un solo hashtag amplio
+        if str(t).lower().lstrip("#") in {b.lstrip("#") for b in BROAD_TAGS}:
+            continue   # nada genérico (#fyp, #viral…): solo marca y tema concreto
         add(t)
     return out[:limit]
 
@@ -304,11 +306,18 @@ def apply_to_pack(pack, v):
     """Pone los hashtags y el título viral dentro del paquete por red, para que copiar/publicar use lo mejor."""
     if not isinstance(pack, dict) or not v:
         return pack
-    tags = v.get("hashtags") or []
-    for net, cap in (("tiktok", 5), ("reels", 5), ("shorts", 4)):
+    tags = [t for t in (v.get("hashtags") or []) if str(t).lower().lstrip("#") not in {"fyp", "viral", "shorts", "clips"}]
+    for net, cap in (("tiktok", 6), ("reels", 6), ("shorts", 6)):
         p = pack.get(net)
-        if isinstance(p, dict):
-            p["hashtags"] = (["#Shorts"] + [t for t in tags if t.lower() != "#shorts"])[:cap] if net == "shorts" else tags[:cap]
+        if not isinstance(p, dict):
+            continue
+        seen, final = set(), []
+        for t in BRAND_TAGS + tags:
+            k = str(t).lower()
+            if k not in seen:
+                seen.add(k)
+                final.append(t)
+        p["hashtags"] = final[:cap]
     if isinstance(pack.get("shorts"), dict):
         pack["shorts"]["title"] = v["title"][:70]
     return pack

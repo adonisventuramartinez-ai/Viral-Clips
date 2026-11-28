@@ -48,8 +48,9 @@ def boom(*a, **k):
 llm.ask = boom
 assert packager.build_pack({"title": "Pelea"}, "t")["source"] == "plantilla"
 llm.ask = orig_ask
-assert packager.caption_for({"pack": good and packager.clean_pack(good, "T")}, "shorts").startswith("Se salió de control\nResumen.")
-assert packager.caption_for({"title": "Viejo", "description": "Desc", "hashtags": ["#a", "#b"]}) == "Desc\n#a #b"   # clips viejos
+cap = packager.caption_for({"pack": packager.clean_pack(good, "T"), "description": "Se armó"}, "shorts")
+assert cap.startswith("Se armó\n") and cap.splitlines()[1].startswith("#lacasadealofoke3 #casaalofoke"), cap
+assert packager.caption_for({"title": "Viejo", "description": "Desc", "hashtags": ["#aaa", "#bbb"]}) == "Desc\n#lacasadealofoke3 #casaalofoke #aaa #bbb"   # sin título, marca primero
 print("OK: mejora 3, paquete de publicación")
 
 # ---------- miniatura
@@ -107,11 +108,11 @@ class FakePub:
         return "123" if self.ok else None
 
 
-row = {"id": "c1", "title": "T", "storage_path": "a/b.mp4", "description": "Desc", "hashtags": ["#a"],
+row = {"id": "c1", "title": "T", "storage_path": "a/b.mp4", "description": "Desc", "hashtags": ["#aaa"],
        "publish_status": "scheduled", "scheduled_at": iso(now - timedelta(minutes=2))}
 db_, pub = FakeDB([row]), FakePub(True)
 assert scheduler.publish_one(row, db_, pub, tmp / "s") is True
-assert row["publish_status"] == "published" and row["fb_video_id"] == "123" and pub.calls == ["Desc\n#a"]
+assert row["publish_status"] == "published" and row["fb_video_id"] == "123" and pub.calls == ["Desc\n#lacasadealofoke3 #casaalofoke #aaa"]
 assert db_.log[0][1]["publish_status"] == "error"          # se marca ANTES de publicar (si el worker se cae no repite)
 assert db_.due_clips() == []                                # y ya no vuelve a salir como pendiente
 row2 = {"id": "c2", "title": "T", "storage_path": "a/c.mp4", "publish_status": "scheduled", "scheduled_at": iso(now - timedelta(minutes=2))}

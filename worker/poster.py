@@ -28,13 +28,11 @@ def fb_page_of(network):
 
 
 def caption(clip, network):
-    """(título, texto) de ese clip para esa red."""
+    """(título, texto) de ese clip para esa red. Sin título clickbait: solo frase corta + hashtags."""
+    frase = packager.short_phrase(clip)
     if network == "youtube":
-        p = ((clip.get("pack") or {}).get("shorts") or {}) if isinstance(clip.get("pack"), dict) else {}
-        title = p.get("title") or clip.get("title") or "Clip"
-        body = packager.caption_for(clip, "shorts")
-        return title, body
-    return clip.get("title") or "", packager.caption_for(clip, "reels")
+        return frase[:90] or "Clip", packager.caption_for(clip, "shorts")
+    return "", packager.caption_for(clip, "reels")
 
 
 def _cover_url(clip, db):

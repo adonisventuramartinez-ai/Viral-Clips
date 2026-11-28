@@ -126,14 +126,45 @@ def build_pack(m, text, cfg=None):
     return fallback_pack(title, m.get("description", ""), m.get("hashtags"), m.get("hook"))
 
 
+BRAND_TAGS = ["#lacasadealofoke3", "#casaalofoke"]
+_FILLER = {"eh", "ehh", "ehhh", "bueno", "o", "sea", "mira", "bueno.", "ahí", "ahi", "tipo", "como", " dice"}
+_NAMES = ("monchy", "cadena", "chucky", "chucky33", "p2", "p1", "alofoke")
+
+
+def short_phrase(clip):
+    """Frase corta con sentido del momento (sin título clickbait). Prefiere el resumen; si no, lo dicho."""
+    clip = clip if isinstance(clip, dict) else {}
+    words = []
+    for w in clip.get("captions") or []:
+        t = str(w.get("w") if isinstance(w, dict) else w or "").strip()
+        if t:
+            words.append(t)
+    spoken = " ".join(words[:60])
+    people = [n for n in ("monchy", "cadena", "chucky33", "chucky")
+              if re.search(r"\b" + n + r"\b", spoken, re.I)]
+    desc = re.sub(r"\s+", " ", str(clip.get("description") or "")).strip()
+    if desc:
+        text = re.split(r"(?<=[.!?])\s+", desc)[0]
+        if people:
+            text = re.sub(r"\bP1\b", people[0].capitalize(), text, flags=re.I)
+            if len(people) > 1:
+                text = re.sub(r"\bP2\b", people[1].capitalize(), text, flags=re.I)
+        phrase = _cut(text, 110)
+    else:
+        phrase = _cut(re.sub(r"\s+([,.!?])", r"\1", " ".join(words[:24])).strip(), 100)
+    phrase = phrase.rstrip(" ,;:-–")
+    phrase = phrase[:1].upper() + phrase[1:] if phrase else ""
+    if people and not any(re.match(n, phrase, re.I) for n in people):
+        phrase = people[0].capitalize() + " " + phrase
+    return phrase
+
+
 def caption_for(clip, net="reels"):
-    """Texto final para pegar/publicar. clip puede traer 'pack' (nuevo) o solo description/hashtags (clips viejos)."""
-    pack = clip.get("pack") if isinstance(clip, dict) else None
-    if isinstance(pack, dict) and isinstance(pack.get(net), dict):
-        p = pack[net]
-        head = p.get("title") if net == "shorts" else p.get("caption")
-        body = p.get("description") if net == "shorts" else ""
-        return "\n".join(x for x in [head, body, " ".join(p.get("hashtags") or [])] if x).strip()
-    desc = (clip.get("description") or clip.get("title") or "").strip()
-    tags = " ".join((clip.get("hashtags") or [])[:5])
-    return f"{desc}\n{tags}".strip()
+    """Frase corta + hashtags de marca y del tema. Nunca mete el título del clip."""
+    clip = clip if isinstance(clip, dict) else {}
+    pack = clip.get("pack")
+    p = pack.get(net) if isinstance(pack, dict) and isinstance(pack.get(net), dict) else {}
+    own = [t for t in list(p.get("hashtags") or []) + list(clip.get("hashtags") or [])
+           if str(t).lower().lstrip("#") not in {"fyp", "viral", "shorts", "clips", "tiktokshorts"}]
+    tags = _tags(BRAND_TAGS + own, 6)
+    return "\n".join(x for x in [short_phrase(clip), " ".join(tags)] if x).strip()

@@ -31,19 +31,19 @@ check("combine pesa la IA", viral.combine(90, 50, 50, 30) > viral.combine(50, 50
 check("combine duración mala baja", viral.combine(80, 70, 70, 30) > viral.combine(80, 70, 70, 200))
 check("combine 0-100", 0 <= viral.combine(100, 100, 100, 30) <= 100 and viral.combine(0, 0, 0, 500) >= 0)
 
-# ---- veredicto (umbrales por defecto 70 / 55)
-check("ready", viral.verdict(80) == "ready")
-check("review", viral.verdict(60) == "review")
+# ---- veredicto (mínimo 80, ready = 90)
+check("ready", viral.verdict(90) == "ready")
+check("review", viral.verdict(80) == "review")
 check("rejected", viral.verdict(40) == "rejected")
 check("riesgo fuerza review aunque el puntaje sea alto", viral.verdict(95, ["estafador"]) == "review")
 
 # ---- hashtags
 h = viral.hashtag_mix(["viral", "#Viral", "con espacio", "#drama", "#fyp", "#parati", "#a", "#x" * 20], ["#alofoke"], "La Casa de Alofoke 3")
-check("máx 5 y empieza con #fyp", len(h) <= 5 and h[0] == "#fyp")
-check("incluye el programa", "#LaCasadeAlofoke3" in h)
+check("máx 6 y empieza con la marca", len(h) <= 6 and h[:2] == viral.BRAND_TAGS)
+check("incluye hashtags del tema", "#drama" in h)
 check("sin repetidos ni espacios", len({t.lower() for t in h}) == len(h) and all(t.startswith("#") and " " not in t for t in h))
-check("un solo hashtag amplio extra", sum(t.lower() in viral.BROAD_TAGS for t in h) == 1)
-check("sin nada devuelve al menos #fyp", viral.hashtag_mix(None, None, "") == ["#fyp"])
+check("sin hashtags genéricos", sum(t.lower() in viral.BROAD_TAGS for t in h) == 0)
+check("sin nada devuelve las marcas", viral.hashtag_mix(None, None, "") == viral.BRAND_TAGS)
 
 # ---- horas de publicación (huso -4, horas 12:30 / 19:00 / 21:30)
 tz = timezone(timedelta(hours=-4))
@@ -73,7 +73,7 @@ check("IA: título original guardado", v["title_original"] == "Clip aburrido nú
 check("IA: título 'x' descartado por corto", all(len(t["t"]) >= 6 for t in v["titles"]))
 check("IA: texto de miniatura", v["thumb_text"] == "SE ARMÓ" and len(v["thumb_texts"]) == 3)
 check("IA: puntaje y veredicto", 0 <= v["score"] <= 100 and v["verdict"] in ("ready", "review", "rejected") and v["source"] == "ia")
-check("IA: hashtags ≤ 5", len(v["hashtags"]) <= 5 and v["hashtags"][0] == "#fyp")
+check("IA: hashtags ≤ 6 y marca primero", len(v["hashtags"]) <= 6 and v["hashtags"][:2] == viral.BRAND_TAGS)
 check("estado guardado", viral.status_for(v) == v["verdict"])
 
 llm.ask = lambda prompt, check=None: check(AI.replace('"risks":[]', '"risks":["acusa a una persona real de un delito"]'))
@@ -92,7 +92,7 @@ llm.ask = orig
 # ---- apply_to_pack
 pack = {"tiktok": {"caption": "a", "hashtags": ["#x"]}, "reels": {"caption": "b", "hashtags": []}, "shorts": {"title": "t", "description": "d", "hashtags": ["#Shorts"]}}
 viral.apply_to_pack(pack, v)
-check("pack recibe hashtags virales", pack["tiktok"]["hashtags"] == v["hashtags"][:5] and pack["shorts"]["hashtags"][0] == "#Shorts" and len(pack["shorts"]["hashtags"]) <= 4)
+check("pack recibe hashtags de marca/tema", pack["tiktok"]["hashtags"][:2] == viral.BRAND_TAGS and pack["shorts"]["hashtags"][:2] == viral.BRAND_TAGS and all("#Shorts" != t for t in pack["shorts"]["hashtags"]))
 check("pack recibe el título", pack["shorts"]["title"] == v["title"][:70])
 check("apply_to_pack tolera basura", viral.apply_to_pack(None, v) is None and viral.apply_to_pack({}, None) == {})
 
@@ -110,7 +110,7 @@ viral._last = 0
 fd = FakeDB()
 check("tick procesa 1", viral.tick(fd) == 1)
 check("tick guarda viral y estado", fd.updated["c1"]["viral"]["score"] >= 0 and fd.updated["c1"]["viral_status"] in ("ready", "review", "rejected"))
-check("tick cambia el título (VIRAL_AUTO_TITLE)", fd.updated["c1"].get("title") not in (None, "Pelea en vivo"))
+check("tick NO cambia el título (sin clickbait)", fd.updated["c1"].get("title") is None)
 check("tick respeta el intervalo", viral.tick(fd) == 0)
 llm.ask = orig
 

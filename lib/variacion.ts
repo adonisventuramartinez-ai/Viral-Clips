@@ -35,11 +35,14 @@ export function variarHashtags(texto: string | null | undefined, clave: string):
       const m = linea.match(/^(.*?)((?:\s*#[\p{L}\p{N}_]+){2,})\s*$/u);
       if (!m) return linea;
       const tags = m[2].match(/#[\p{L}\p{N}_]+/gu) || [];
-      for (let i = tags.length - 1; i > 0; i--) {
+      // Los hashtags de marca siempre van primero y no se mueven; se baraja solo el resto.
+      const fijos = tags.filter((t) => /^#(lacasadealofoke3|casaalofoke)$/i.test(t));
+      const resto = tags.filter((t) => !fijos.includes(t));
+      for (let i = resto.length - 1; i > 0; i--) {
         const j = Math.floor(rnd() * (i + 1));
-        [tags[i], tags[j]] = [tags[j], tags[i]];
+        [resto[i], resto[j]] = [resto[j], resto[i]];
       }
-      return `${m[1].trimEnd()}${m[1].trim() ? " " : ""}${tags.join(" ")}`;
+      return `${m[1].trimEnd()}${m[1].trim() ? " " : ""}${[...fijos, ...resto].join(" ")}`;
     })
     .join("\n");
 }
