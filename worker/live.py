@@ -99,7 +99,8 @@ def render_original_live(win, t, out, work):
     ex["context"] = hooks.opening_context(ex, in_words, 0.0)
     try:
         original.wrap_clip(norm, ex, out, Path(work), ocfg,
-                           score=int((t.get("m") or {}).get("score") or 75), hook=t.get("hook"))
+                           score=int((t.get("m") or {}).get("score") or 75), hook=t.get("hook"),
+                           preset="ultrafast", fast=True)
     except Exception as e:  # noqa: BLE001 (si falla la voz, se sube el vertical limpio)
         print(f"  aviso: Modo Original en vivo falló ({type(e).__name__}: {str(e)[:120]}); subo el vertical", flush=True)
         shutil.copy(norm, out)
