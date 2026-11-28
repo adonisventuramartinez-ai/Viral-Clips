@@ -5,10 +5,21 @@ import Link from "next/link";
 type Page = { id: string; name: string; project?: string; projectId?: number };
 type Project = { id: number; nombre: string; paginas: { id: string; name: string }[]; error?: string };
 type Config = { enabled: boolean; page_ids: string[]; auto_approve: boolean; max_per_run: number; updated_at?: string | null };
+type QueueItem = {
+  id: string;
+  clip_id: string;
+  title: string;
+  page: string;
+  network: string;
+  status: string;
+  scheduled_at: string;
+  error?: string | null;
+};
 type Data = {
   config: Config;
   projects: Project[];
   pages: Page[];
+  queue: QueueItem[];
   status: { savedAt: string | null; workerSyncsEvery: string; queueEvery: string };
   error?: string;
 };
@@ -68,6 +79,25 @@ export default function Autopiloto() {
             ? `Config guardada. El worker encola lo listo en ~2 min.${warnings}`
             : `Páginas guardadas.${warnings}`,
     );
+    await load();
+  }
+
+  async function publicarAhora(postId: string) {
+    setBusy(`ahora:${postId}`);
+    setNote("");
+    const r = await fetch("/api/autopiloto", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "ahora", post_id: postId }),
+    }).catch(() => null);
+    const j: any = await r?.json().catch(() => ({}));
+    setBusy("");
+    if (!r?.ok) {
+      setErr(j?.error ?? "No se pudo adelantar el clip");
+      return;
+    }
+    setErr("");
+    setNote("Clip adelantado: el worker lo publica en ~30 s.");
     await load();
   }
 
@@ -137,6 +167,40 @@ export default function Autopiloto() {
               ))}
               {!p.paginas.length && !p.error && <small style={{ color: "var(--muted)" }}>Esta cuenta no tiene páginas.</small>}
             </div>
+          </div>
+        ))}
+      </div>
+
+      <h3 style={{ marginTop: 20 }}>
+        Clips programados <small style={{ color: "var(--muted)", fontWeight: 400 }}>({data?.queue?.length ?? 0})</small>
+      </h3>
+      <p style={{ fontSize: 13, color: "var(--muted)", marginTop: -8 }}>
+        Los clips que el worker ya dejó en la cola. “Publicar ahora” los adelanta sin esperar la hora elegida.
+      </p>
+      <div className="card" style={{ display: "grid", gap: 10 }}>
+        {(data?.queue ?? []).length === 0 && (
+          <small style={{ color: "var(--muted)" }}>Todavía no hay clips programados. Sube un clip y en ≤2 min aparece aquí.</small>
+        )}
+        {(data?.queue ?? []).map((q) => (
+          <div
+            key={q.id}
+            style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "center", borderBottom: "1px solid var(--line)", paddingBottom: 10 }}
+          >
+            <div style={{ minWidth: 240 }}>
+              <b style={{ fontSize: 14 }}>🎬 {q.title}</b>
+              <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 3 }}>
+                📘 {q.page} · 🕒 {new Date(q.scheduled_at).toLocaleString()} ·{" "}
+                <span style={{ color: q.status === "error" ? "#ef4444" : q.status === "publishing" ? "var(--cyan2)" : "var(--muted)" }}>
+                  {q.status === "queued" ? "En cola" : q.status === "publishing" ? "Publicando…" : "Con error"}
+                </span>
+              </div>
+              {q.error && <div style={{ fontSize: 12, color: "#ef4444", marginTop: 2 }}>{q.error}</div>}
+            </div>
+            {q.status === "queued" && (
+              <button className="btn ghost" disabled={!!busy} onClick={() => publicarAhora(q.id)}>
+                {busy === `ahora:${q.id}` ? "Adelantando…" : "▶ Publicar ahora"}
+              </button>
+            )}
           </div>
         ))}
       </div>
