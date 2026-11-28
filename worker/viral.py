@@ -152,8 +152,7 @@ def hashtag_mix(ai_tags, base_tags=(), show="", limit=5):
         if t and t.lower() not in seen:
             seen.add(t.lower())
             out.append(t)
-    add("#fyp")
-    add("#viral")
+    add("#fyp")   # único hashtag amplio: #viral y compañía se descartan abajo para no diluir el alcance
     if show:
         add(show.replace(" ", ""))
     for t in list(base_tags or []) + list(ai_tags or []):

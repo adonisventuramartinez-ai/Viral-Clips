@@ -20,7 +20,7 @@ assert k[1][0] - 10.0 < 1.0, k   # empieza a moverse casi de inmediato
 def blip2(i):
     return [(0.8, 0.08, 1)] if i in (20, 22) else [(0.25, 0.08, 1)]
 k = framing.plan(samples(blip2, 60), CROP)
-assert len(k) == 1, k
+assert len(k) >= 5 and abs(k[-1][1] - k[0][1]) < 0.01, k   # reacciona al borde y vuelve al sitio
 
 # 3) cambio de hablante rápido: la cámara llega antes de 3 s tras el cambio
 def swap(i):
