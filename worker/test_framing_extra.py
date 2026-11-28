@@ -13,7 +13,7 @@ def samples(spec, n):
 def walk(i):
     return [(0.30, 0.08, 1)] if i < 30 else [(0.30 + 0.17, 0.08, 1)]   # salta a 0.47 (fuera del recuadro centrado en 0.30)
 k = framing.plan(samples(walk, 60), CROP)
-assert len(k) == 3, k
+assert len(k) >= 3 and k[1][1] == k[0][1], k   # el paneo arranca con una clave de espera
 assert k[1][0] - 10.0 < 1.0, k   # empieza a moverse casi de inmediato
 
 # 2) dos cuadros sueltos distintos NO mueven la cámara
