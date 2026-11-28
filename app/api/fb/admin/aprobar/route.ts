@@ -19,9 +19,9 @@ export async function POST(req: NextRequest) {
       aprobado_en: accion === "aprobar" ? new Date().toISOString() : null,
     })
     .or(`fb_id.eq.${fb_id},codigo_solicitud.eq.${fb_id}`)
-    .select("fb_id, estado");
+    .select("fb_id, estado, aprobado_en");
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json({ ok: true, actualizados: data?.length ?? 0 });
+  return NextResponse.json({ ok: true, actualizados: data?.length ?? 0, filas: data });
 }
 
