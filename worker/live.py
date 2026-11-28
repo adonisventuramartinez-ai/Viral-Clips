@@ -22,8 +22,10 @@ import hook as hooks
 import detect
 import energy
 import voices
+import original
 import profiles
 import snap
+import render as _render
 from analyze import review_window, title_for
 from livechat import LiveChat
 from render import render_clip, sync_words_for_clip
@@ -36,6 +38,63 @@ NOT_LIVE_RE = re.compile(r"not currently live|has ended|is offline|no longer liv
 
 class NotLive(RuntimeError):
     """El link ya no es un directo en vivo (terminó, o nunca lo fue)."""
+
+
+def choose_live_layout(prof, requested, custom_crop=None):
+    """'original' = estilo Transformar: vertical limpio y Modo Original, sin dúo automático."""
+    req = str(requested or "crop")
+    if req == "original":
+        return "crop", True
+    return profiles.layout_for(prof, req, custom_crop), False
+
+
+def render_original_live(win, t, out, work):
+    """Iguala el look de Transformar: 1080x1920 con recuadro central + voz, gancho y encuesta propios."""
+    stem = Path(out).stem
+    norm = Path(work) / f"{stem}_orig_norm.mp4"
+    cfg = brand.load(Path(work), template=(t.get("opts") or {}).get("brand_template"))
+    logo = Path(cfg["path"]) if cfg.get("path") else None
+    has_logo = bool(logo and logo.exists())
+    vf = (f"scale={original.W}:{original.H}:force_original_aspect_ratio=increase:flags=lanczos,"
+          f"crop={original.W}:{original.H},setsar=1,fps={original.FPS}")
+    cap = original.size_cap(max(1.0, float(t["end"]) - float(t["mstart"])))
+    cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", str(win)]
+    if has_logo:
+        cmd += ["-i", str(logo)]
+    probe_a = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index",
+                              "-of", "csv=p=0", str(win)], capture_output=True, text=True)
+    audio_idx = 0
+    if not probe_a.stdout.strip():
+        cmd += ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
+        audio_idx = 2 if has_logo else 1
+    if has_logo:
+        graph = _render._logo_graph(f"[0:v]{vf}[v]", cfg, "v")
+        cmd += ["-filter_complex", graph, "-map", "[out]", "-map", f"{audio_idx}:a:0"]
+    else:
+        cmd += ["-vf", vf, "-map", "0:v:0", "-map", f"{audio_idx}:a:0"]
+    cmd += ["-c:v", "libx264", "-preset", config.CLIP_PRESET, "-crf", str(config.CLIP_CRF),
+            "-maxrate", str(cap), "-bufsize", str(cap * 2), "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(norm)]
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=max(300, int((t["end"] - t["mstart"]) * 4)))
+    if r.returncode != 0 or not norm.exists():
+        raise RuntimeError("No pude normalizar el clip en vivo: " + (r.stderr or "")[-300:])
+    ocfg = original.load(Path(work), content_type=str((t.get("profile") or {}).get("name") or "podcast"))
+    ocfg.update({"intro": "cold", "narrate": True, "meter": True, "poll": True})
+    lo = float(t["mstart"]) - float(t["base"])
+    hi = float(t["end"]) - float(t["base"])
+    in_words = [w for w in (t.get("words") or [])
+                if float(w.get("end") or 0) >= lo and float(w.get("start") or 0) <= hi]
+    text = " ".join(str(w.get("w") or "") for w in in_words).strip()[:2500] or str((t.get("m") or {}).get("title") or "")
+    ex = original.extras(text, ocfg)
+    ex["context"] = hooks.opening_context(ex, in_words, 0.0)
+    try:
+        original.wrap_clip(norm, ex, out, Path(work), ocfg,
+                           score=int((t.get("m") or {}).get("score") or 75), hook=t.get("hook"))
+    except Exception as e:  # noqa: BLE001 (si falla la voz, se sube el vertical limpio)
+        print(f"  aviso: Modo Original en vivo falló ({type(e).__name__}: {str(e)[:120]}); subo el vertical", flush=True)
+        shutil.copy(norm, out)
+    finally:
+        norm.unlink(missing_ok=True)
 
 
 def _duration(path) -> float:
@@ -219,13 +278,14 @@ def process_live(job):
     prof = profiles.get(opts.get("content_type"), opts.get("game"))
     game = opts.get("game") or prof.get("game")
     custom_crop = src.get("custom_crop")
-    clip_layout = profiles.layout_for(prof, src.get("layout"), custom_crop)
+    clip_layout, original_style = choose_live_layout(prof, opts.get("layout") or src.get("layout"), custom_crop)
     secs = profiles.resolve_secs(payload.get("clip_seconds"), prof)
     quality = payload.get("quality", "720p")
     review_sec = _clamp(payload.get("review_minutes"), config.REVIEW_MINUTES, 1, 10) * 60
     max_new = _clamp(payload.get("max_new"), config.LIVE_MAX_NEW, 1, 10)
     min_score = _clamp(payload.get("min_score"), config.LIVE_MIN_SCORE, 0, 100)
     print(f"  Tipo de contenido: {prof['label']}" + (f" · juego: {game}" if game else "")
+          + f" · formato: {'Transformar (voz propia)' if original_style else clip_layout}"
           + f" · máx. {max_new} clips por revisión · puntaje mínimo {min_score}", flush=True)
 
     work = config.WORK_DIR / sid
@@ -384,9 +444,12 @@ def process_live(job):
             raise RuntimeError("ffmpeg conversion a mp4 falló: " + r2.stderr[-400:])
 
         out = work / f"{cid}.mp4"
-        render_clip(win, t["words"], mstart - base, end - base, out, work,
-                    custom_crop=t["custom_crop"], layout=t["layout"], brand=t["brand"],
-                    hook=t["hook"], profile=t["profile"], opts=t["opts"])
+        if t.get("original_style"):
+            render_original_live(win, t, out, work)
+        else:
+            render_clip(win, t["words"], mstart - base, end - base, out, work,
+                        custom_crop=t["custom_crop"], layout=t["layout"], brand=t["brand"],
+                        hook=t["hook"], profile=t["profile"], opts=t["opts"])
         path = f"{sid}/{cid}.mp4"
         db.upload_clip(path, out)
         m["abs_start"], m["abs_end"] = mstart, end
@@ -447,6 +510,7 @@ def process_live(job):
             "cid": cid, "cov": cov, "base": base, "mstart": mstart, "end": end,
             "m": m, "words": rel_words, "all_words": all_words_snapshot,
             "custom_crop": custom_crop, "layout": clip_layout, "brand": st.get("brand"),
+            "original_style": original_style,
             "hook": live_hook, "profile": prof, "opts": {**opts, "live_fast": True},
             "user_id": src.get("user_id"), "command": command,
         })
