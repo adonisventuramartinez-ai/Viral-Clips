@@ -29,6 +29,11 @@ POWER = ("nadie", "increíble", "insólito", "se salió", "explot", "escándalo"
          "alucinante", "flipante", "brutal", "tremendo", "increible", "asombroso", "espectacular",
          "confesion", "revelacion", "descubrimiento", "sorpresa", "shock", "impacto", "viral", "tendencia",
          "boom", "explosion", "locura", "insano", "salvaje", "fuerte", "duro", "loco", "increible")
+# Los clips reales de La Casa usan frases dichas, no enlaces de clickbait genérico.
+GENERIC_OPENERS = ("descubre ", "descubra ", "no te pierdas", "mira esto", "mira lo que",
+                   "increíble", "increible", "lo increíble", "dato loco", "vaina que",
+                   "explosión de tensión", "todos en shock", "que nadie contó", "nadie vio",
+                   "esto te va", "te vas a quedar")
 RISK_WORDS = ("estafador", "ladrón", "violador", "pedófilo", "asesino", "drogadicto", "corrupto", "puta", "maricón", "hijueputa",
               "maldito", "imbécil", "idiota", "pendejo", "cabrón", "mierda", "coño", "carajo", "jodido", "basura", "escoria",
               "mata", "muerte", "amenaza", "violencia", "golpe", "arma", "disparo", "sangre", "herido", "muerto",
@@ -75,9 +80,12 @@ def title_score(title):
     # Bonus por números al inicio (listas funcionan bien)
     if re.match(r"^\d", t):
         s += 6
-    # Penalización por títulos muy genéricos
+    # Penalización por títulos muy genéricos y por el clickbait de plantilla que salió en el directo
     if low in ("clip", "video", "momento", "highlights", "mejores momentos"):
         s -= 20
+    if any(low.startswith(x) or (x in low and x in ("todos en shock", "que nadie contó", "nadie vio"))
+           for x in GENERIC_OPENERS):
+        s -= 25
     return max(0, min(100, s))
 
 
@@ -215,7 +223,7 @@ def next_slots(now=None, taken=(), n=1, slots=None, tz=None, min_gap_min=None, m
 # ----------------------------------------------------------------------------- IA
 PROMPT = """Eres experto en contenido viral para Facebook Reels, TikTok y Shorts en español dominicano natural. Sin groserías ni insultos, sin inventar datos. Piensa como un editor que quiere que la gente NO pueda dejar de ver el clip. Usa jerga dominicana cuando encaje (klk, vaina, tíguere, chercha, jevi, pariguayo, colmadito, manin). Sé creativo, original y atrevido. Los titulos deben generar curiosidad extrema, usar palabras de poder y crear urgencia. Los hashtags deben ser especificos y relevantes. Los riesgos deben incluir cualquier contenido sensible.
 Del clip de "{show}" devuelve SOLO JSON:
-{{"titles":[{{"t":"título 1 (25-65 car.)","angle":"curiosidad"}},{{"t":"...","angle":"polémica"}},{{"t":"...","angle":"pregunta"}},{{"t":"...","angle":"emoción"}},{{"t":"...","angle":"dato"}}],
+{{"titles":[{{"t":"título 1 (15-45 car.)","angle":"curiosidad"}},{{"t":"...","angle":"polémica"}},{{"t":"...","angle":"pregunta"}},{{"t":"...","angle":"emoción"}},{{"t":"...","angle":"dato"}}],
 "thumb_texts":["2-4 palabras","2-4 palabras","2-4 palabras"],
 "hashtags":["#tema1","#tema2","#nicho1","#nicho2","#tema3"],
 "risks":["solo si hay insulto, acusación grave contra una persona real o algo que Facebook pueda bloquear; si no, lista vacía"]}}
@@ -224,7 +232,8 @@ Reglas de los títulos:
 - Empiezan con una promesa o una duda abierta; evita frases vacías ("MIRA ESTO", "INCREÍBLE").
 - Usan palabras de drama/emoción cuando el clip las tiene (pelea, secreto, verdad, escándalo, etc.).
 - No repiten el título actual; cada uno tiene un ángulo distinto.
-- Máximo 65 caracteres; mejor entre 30 y 55.
+- Máximo 45 caracteres; mejor entre 15 y 40. Si alguien dice una frase memorable, úsala casi textual entre comillas ("Tú eres un cagón", "Wao men", "Uff el se lo merece").
+- Nunca empieces con "Descubre", "No te pierdas", "Mira esto" ni "Increíble"; nada de "todos en shock" ni "que nadie contó".
 Los hashtags son 5, sin espacios, mezcla de amplios (#fyp) y del tema/nicho.
 
 Título actual: {title}

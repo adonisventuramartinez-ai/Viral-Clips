@@ -294,7 +294,7 @@ def size_cap(total_sec):
     return int(min(10_000_000, max(1_000_000, config.CLIP_MAX_MB * 1_000_000 * 8 / max(total_sec, 1.0) - 192_000)))
 
 
-def concat(parts, out, workdir, vf_extra=None, audio_extra=None, preset=None, fast=False):
+def concat(parts, out, workdir, vf_extra=None, audio_extra=None, preset=None, fast=False, watermark=None):
     """Une las partes. `audio_extra` = {índice_de_parte: archivo_de_voz}: mezcla la voz sobre esa parte SIN tarjeta previa."""
     vf_extra = vf_extra or {}
     audio_extra = audio_extra or {}
@@ -321,11 +321,23 @@ def concat(parts, out, workdir, vf_extra=None, audio_extra=None, preset=None, fa
         fl.append(f"[{i}:v]fps={FPS},{fit},{extra}format=yuv420p[v{i}];"
                   + audio)
     graph = ";".join(fl) + ";" + "".join(f"[v{i}][a{i}]" for i in range(n)) + f"concat=n={n}:v=1:a=1[v][a]"
+    vmap = "v"
+    if watermark and watermark.get("text"):
+        wm = str(watermark["text"]).replace(":", "\\:").replace("'", "\\'")
+        pos_map = {"tl": "x=20:y=20", "tr": "x=w-tw-20:y=20", "bl": "x=20:y=h-th-20",
+                   "br": "x=w-tw-20:y=h-th-20", "center": "x=(w-tw)/2:y=(h-th)/2"}
+        pos = pos_map.get(str(watermark.get("pos") or "br").lower(), pos_map["br"])
+        alpha = float(watermark.get("opacity", 0.6))
+        size = int(watermark.get("size", 18))
+        graph += (f";[v]drawtext=text='{wm}':fontsize={size}:fontcolor=white@{alpha:.2f}:"
+                  f"borderw=2:bordercolor=black@{alpha:.2f}:{pos}:"
+                  "fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf[vWm]")
+        vmap = "vWm"
     # Tope de tamaño: el resultado final NUNCA pasa de CLIP_MAX_MB (Supabase rechaza archivos de 50 MB o más).
     total = sum(_dur(p) for p in parts) or 60.0
     # En el directo dejamos margen extra para no pasar de 44 MB con el audio y los picos de bitrate.
     cap = size_cap(total * (1.08 if fast else 1.0))
-    cmd = ["ffmpeg", "-y", *ins, "-filter_complex", graph, "-map", "[v]", "-map", "[a]",
+    cmd = ["ffmpeg", "-y", *ins, "-filter_complex", graph, "-map", f"[{vmap}]", "-map", "[a]",
            "-c:v", "libx264", "-preset", str(preset or config.CLIP_PRESET), "-crf", str(config.CLIP_CRF), "-maxrate", str(cap), "-bufsize", str(cap * 2),
            "-profile:v", "high", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(Path(out).resolve())]
     r = subprocess.run(cmd, cwd=workdir, capture_output=True, text=True)
@@ -334,7 +346,7 @@ def concat(parts, out, workdir, vf_extra=None, audio_extra=None, preset=None, fa
     return Path(out)
 
 
-def wrap_clip(clip, ex, out, workdir, cfg, score=75, hook=None, preset=None, fast=False):
+def wrap_clip(clip, ex, out, workdir, cfg, score=75, hook=None, preset=None, fast=False, subs=None, watermark=None):
     """Envuelve el clip. intro="cold" (por defecto): el clip arranca EN EL PRIMER CUADRO con el gancho arriba y el
     contexto debajo; la voz se mezcla SOBRE el video (sin tarjeta que frene). `hook` se quema aquí solo en Transformar,
     porque en el flujo normal render.py ya lo quemó antes de llegar. intro="card": tarjeta narrada antes (legado).
@@ -373,9 +385,14 @@ def wrap_clip(clip, ex, out, workdir, cfg, score=75, hook=None, preset=None, fas
             mass = workdir / f"{stem}_meter.ass"
             _meter_ass(score, mass, intro=ex["context"] if cold else None, show_meter=bool(cfg["meter"]),
                        hook=hook if cold else None)
-            extra[0 if cold else 1] = f"subtitles={mass.name}"
+            key = 0 if cold else 1
+            filters = [f"subtitles={mass.name}"]
+            if subs and Path(subs).exists():   # capciones del directo: se queman en el mismo encode final
+                filters.append(f"subtitles={Path(subs).name}")
+                temp.append(Path(subs))
+            extra[key] = ",".join(filters)
             temp.append(mass)
-        concat(parts, out, workdir, extra, audio_extra, preset=preset, fast=fast)
+        concat(parts, out, workdir, extra, audio_extra, preset=preset, fast=fast, watermark=watermark)
     finally:
         for p in temp:
             if p:

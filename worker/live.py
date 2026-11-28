@@ -22,6 +22,7 @@ import db
 import hook as hooks
 import detect
 import energy
+import framing
 import voices
 import original
 import profiles
@@ -62,7 +63,20 @@ def render_original_live(win, t, out, work):
     dur = max(1.0, float(t["end"]) - float(t["mstart"]))
     # Recortar a 9:16 ANTES de escalar: "scale=increase" agrandaba cada cuadro a 3413x1920 para luego
     # recortar a 1080x1920 (6.5 M px por cuadro). Es el mismo encuadre con ~5x menos píxeles.
-    boxes = "crop=round(min(iw\\,ih*9/16)/2)*2:round(min(ih\\,iw*16/9)/2)*2"
+    # Encuadre: sigue a la cara en vez de recortar siempre el centro (las cámaras de la casa cambian de persona).
+    xexpr = "(iw-ow)/2"
+    try:
+        p = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                            "stream=width,height", "-of", "csv=p=0", str(win)],
+                           capture_output=True, text=True, timeout=30)
+        sw, sh = (int(float(v)) for v in re.findall(r"\d+", p.stdout.strip())[:2])
+        keys = framing.camera_keys(win, ss, dur, sw, sh, 9 / 16)
+        if keys:
+            xexpr = framing.x_expression(keys)
+    except Exception as e:  # noqa: BLE001 (sin caras fiables, recorte central de siempre)
+        print(f"  Encuadre: centro ({type(e).__name__}: {str(e)[:90]})", flush=True)
+    boxes = ("crop=round(min(iw\\,ih*9/16)/2)*2:round(min(ih\\,iw*16/9)/2)*2:"
+             f"x='{xexpr}':y='(ih-oh)/2'")
     vf = f"{boxes},scale={original.W}:{original.H}:flags=lanczos,setsar=1,fps={original.FPS}"
     cap = original.size_cap(dur)
     cmd = ["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{ss:.3f}", "-i", str(win)]
@@ -89,7 +103,7 @@ def render_original_live(win, t, out, work):
     if r.returncode != 0 or not norm.exists():
         raise RuntimeError("No pude normalizar el clip en vivo: " + (r.stderr or "")[-300:])
     ocfg = original.load(Path(work), content_type=str((t.get("profile") or {}).get("name") or "podcast"))
-    ocfg.update({"intro": "cold", "narrate": True, "meter": True, "poll": True})
+    ocfg.update({"intro": "cold", "narrate": True, "meter": False, "poll": True})
     lo = float(t["mstart"]) - float(t["base"])
     hi = float(t["end"]) - float(t["base"])
     in_words = [w for w in (t.get("words") or [])
@@ -97,15 +111,32 @@ def render_original_live(win, t, out, work):
     text = " ".join(str(w.get("w") or "") for w in in_words).strip()[:2500] or str((t.get("m") or {}).get("title") or "")
     ex = original.extras(text, ocfg)
     ex["context"] = hooks.opening_context(ex, in_words, 0.0)
+    # Capciones de lo que se dice, con el mismo estilo de los clips normales. Se queman en el
+    # encode final de wrap_clip (no en la normalización) para no pagar dos codificaciones.
+    caps = Path(work) / f"{stem}_caps.ass"
+    try:
+        caps.write_text(_render.build_ass(t.get("words") or [], lo, hi, layout="casa",
+                                          style=cfg.get("subs")), encoding="utf-8")
+    except Exception as e:  # noqa: BLE001 (sin capciones, pero el clip sigue saliendo)
+        print(f"  aviso: no pude generar subtítulos en vivo ({type(e).__name__}: {str(e)[:100]})", flush=True)
+        caps = None
+    # La marca de agua de la web (@RDmafu) no se estaba dibujando en el directo: el flujo en vivo
+    # usa original.wrap_clip, no render.py. Se quema aquí en el mismo encode final.
+    wm = cfg.get("watermark") if isinstance(cfg.get("watermark"), dict) else None
+    if not wm and config.WATERMARK_TEXT:
+        wm = {"text": config.WATERMARK_TEXT, "pos": config.WATERMARK_POS,
+              "size": config.WATERMARK_SIZE, "opacity": config.WATERMARK_OPACITY}
     try:
         original.wrap_clip(norm, ex, out, Path(work), ocfg,
                            score=int((t.get("m") or {}).get("score") or 75), hook=t.get("hook"),
-                           preset="ultrafast", fast=True)
+                           preset="ultrafast", fast=True, subs=caps, watermark=wm)
     except Exception as e:  # noqa: BLE001 (si falla la voz, se sube el vertical limpio)
         print(f"  aviso: Modo Original en vivo falló ({type(e).__name__}: {str(e)[:120]}); subo el vertical", flush=True)
         shutil.copy(norm, out)
     finally:
         norm.unlink(missing_ok=True)
+        if caps is not None:
+            caps.unlink(missing_ok=True)
 
 
 def _duration(path) -> float:
@@ -513,6 +544,17 @@ def process_live(job):
         all_words_snapshot = list(all_words)
         rel_words = [{**w, "start": w["start"] - base, "end": w["end"] - base}
                      for w in all_words_snapshot if w["end"] >= base and w["start"] <= wend]
+        # Los clips malos del directo arrancaban con "Música ... ¡Vamos!": descarta momentos sin diálogo real.
+        filler = {"música", "musica", "music", "[música]", "(música)", "eh", "bueno", "hola", "hey", "vamos"}
+        lo, hi = mstart - base, end - base
+        hablado = [w for w in rel_words if w["start"] >= lo and w["start"] <= hi
+                   and str(w.get("w") or "").strip().lower().strip(".,!?") not in filler]
+        if len(hablado) < 8:
+            print(f"  aviso: momento descartado, sin diálogo real ({lo:.0f}-{hi:.0f}s, {len(hablado)} palabras)", flush=True)
+            pending_paths.difference_update(str(s["path"]) for s in cov)
+            if command:
+                db.finish_command(command["id"], False, "Ese momento no tiene diálogo real")
+            return None
         try:   # que el texto de arriba enganche también en los clips del directo
             live_hook = hooks.best_hook(m.get("hook"), m["title"], rel_words, mstart - base, end - base)
         except Exception:  # noqa: BLE001
