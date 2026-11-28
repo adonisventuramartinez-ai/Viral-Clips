@@ -83,7 +83,7 @@ export async function GET() {
     status: {
       savedAt: cfg.data.updated_at ?? null,
       workerSyncsEvery: "15 s",
-      queueEvery: "2 min",
+      queueEvery: "1 min",
     },
   });
 }

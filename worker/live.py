@@ -393,6 +393,20 @@ def process_live(job):
         # La misma ventana que se quemó en el video: incluye la palabra que venía
         # de antes del corte (SMART_START) y deja los tiempos dentro del clip.
         in_clip = sync_words_for_clip(t["all_words"], mstart, end)
+        # Análisis viral AQUÍ, sin esperar a viral.tick: durante un directo el worker
+        # está ocupado y ese tick no corre hasta que termina. Así el clip nace listo
+        # y el piloto puede publicarlo mientras el directo sigue.
+        try:
+            import viral as _viral
+            texto = " ".join(str(w.get("w", "")) for w in in_clip if isinstance(w, dict))
+            v = _viral.run({"title": m.get("title"), "score": m.get("score"), "hashtags": m.get("hashtags")},
+                           texto, None, max(1.0, float(end) - float(mstart)))
+            m["viral"] = v
+            m["viral_status"] = _viral.status_for(v)
+            if config.VIRAL_AUTO_TITLE and v.get("title"):
+                m["title"] = str(v["title"])[:100]
+        except Exception as e:  # noqa: BLE001
+            print(f"  aviso: análisis viral del clip en vivo falló ({type(e).__name__}: {str(e)[:100]})", flush=True)
         db.save_clip(sid, t["user_id"], m, path, out.stat().st_size, in_clip)
 
         for p in (lst, win_ts, win, out):   # borramos todos los temporales

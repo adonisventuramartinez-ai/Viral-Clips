@@ -129,7 +129,7 @@ export default function Autopiloto() {
             {st?.savedAt ? `Guardado: ${new Date(st.savedAt).toLocaleString()}` : "Aún no se guardó configuración"}
           </div>
           <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 2 }}>
-            El worker lee el cambio cada {st?.workerSyncsEvery ?? "15 s"} y encola cada {st?.queueEvery ?? "2 min"} · páginas marcadas: {cfg?.page_ids?.length ?? 0}
+            El worker lee el cambio cada {st?.workerSyncsEvery ?? "15 s"} y encola cada minuto · páginas marcadas: {cfg?.page_ids?.length ?? 0}
           </div>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -208,7 +208,7 @@ export default function Autopiloto() {
       <div className="card" style={{ marginTop: 18, display: "grid", gap: 8 }}>
         <b>¿Cómo va a publicar?</b>
         <small style={{ color: "var(--muted)" }}>
-          Los clips pasan por Hacerlo viral, se aprueban solos y entran en la cola del worker en los mejores horarios aprendidos. Cada clip sale en cada página marcada, con una separación de 45 segundos entre páginas para no parecer spam.
+          Los clips pasan por Hacerlo viral y se aprueban solos si tienen punch y no tienen riesgos. Los que acaban de subirse (o salen de un directo) se publican en ~2 min; los demás esperan los mejores horarios aprendidos. Cada clip sale en cada página marcada, con 45 segundos entre páginas para no parecer spam.
         </small>
         <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14 }}>
           Máximo de clips por tanda:{" "}

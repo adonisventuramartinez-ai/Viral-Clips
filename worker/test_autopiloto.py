@@ -150,6 +150,10 @@ class ClipsQ:
         return types.SimpleNamespace(data=[
             {"id": "clip1", "viral_status": "ready", "publish_status": None, "storage_path": "x/y.mp4"},
             {"id": "clip2", "viral_status": "ready", "publish_status": None, "storage_path": "x/z.mp4"},
+            {"id": "clip3", "viral_status": "review", "publish_status": None, "storage_path": "x/a.mp4",
+             "viral": {"score": 78, "risks": []}},
+            {"id": "clip4", "viral_status": "review", "publish_status": None, "storage_path": "x/b.mp4",
+             "viral": {"score": 95, "risks": ["acusación grave"]}},
         ])
 
 
@@ -157,7 +161,19 @@ q = ClipsQ()
 db.sb = q
 db.require_approval = lambda: True
 rows = db.clips_ready_for_autopilot(["123"], 5, auto_approve=True)
-check("aprobación automática en el piloto", q.updated == {"viral_status": "approved"} and len(rows) == 2)
+check("aprobación automática en el piloto", q.updated == {"viral_status": "approved"} and len(rows) == 3)
+check("un review con riesgo se queda para revisión humana", all(r["id"] != "clip4" for r in rows))
+
+
+# ---- clip recién subido: sale ya, con 45 s entre páginas
+from datetime import datetime, timezone
+
+_t0 = datetime(2026, 11, 28, 15, 0, tzinfo=timezone.utc)
+_plan = autoqueue.plan([{"id": "fresco", "viral_score": 80}], {}, ["facebook:111", "facebook:222"], now=_t0, fresh=True)
+check("clip fresco se publica en 1 minuto", len(_plan) == 2 and all(
+    0 < (datetime.fromisoformat(p["scheduled_at"]) - _t0).total_seconds() <= 90 for p in _plan))
+check("45 s entre páginas del mismo clip", abs(
+    (datetime.fromisoformat(_plan[1]["scheduled_at"]) - datetime.fromisoformat(_plan[0]["scheduled_at"])).total_seconds()) == 45)
 
 
 # ---- publicación por página: la web recibe el id de página y firma con R2/Tigris

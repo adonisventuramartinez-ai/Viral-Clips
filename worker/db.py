@@ -930,22 +930,36 @@ def autopilot_pages():
     return list(autopilot_config().get("page_ids") or [])
 
 
+def _viral_aprobable(r):
+    """Un clip en 'revisión' puede pasar solo si alcanza el mínimo y no tiene riesgos marcados por la IA."""
+    v = r.get("viral") or {}
+    if not isinstance(v, dict):
+        return False
+    try:
+        score = float(v.get("score") or r.get("viral_score") or 0)
+    except (TypeError, ValueError):
+        return False
+    return score >= config.VIRAL_MIN_SCORE and not (v.get("risks") or [])
+
+
 def clips_ready_for_autopilot(page_ids, limit=10, auto_approve=False):
     """Clips virales listos/aprobados que aún NO tienen post en ninguna de estas páginas.
-    Con auto_approve=True, los 'ready' pasan a 'approved' solos (piloto 100% automático)."""
+    Con auto_approve=True pasan solos los 'ready' y los 'review' con punch y sin riesgos."""
     if not page_ids:
         return []
     try:
         since = (datetime.now(timezone.utc) - timedelta(days=config.QUEUE_CLIP_DAYS)).isoformat()
-        statuses = ["approved"] if (require_approval() and not auto_approve) else ["ready", "approved"]
-        rows = (sb.table("clips").select("id,title,viral,viral_score,viral_status,publish_status,storage_path")
+        statuses = ["approved"] if (require_approval() and not auto_approve) else ["ready", "approved", "review"]
+        rows = (sb.table("clips").select("id,title,viral,viral_score,viral_status,publish_status,storage_path,created_at")
                 .in_("viral_status", statuses).gte("created_at", since).not_.is_("storage_path", "null")
                 .order("created_at", desc=True).limit(60).execute().data or [])
         rows = [r for r in rows if r.get("publish_status") not in ("scheduled", "published")]
+        if auto_approve:
+            rows = [r for r in rows if r.get("viral_status") != "review" or _viral_aprobable(r)]
         if not rows:
             return []
         if auto_approve:
-            pending = [r["id"] for r in rows if r.get("viral_status") == "ready"][:limit]
+            pending = [r["id"] for r in rows if r.get("viral_status") in ("ready", "review")][:limit]
             if pending:
                 sb.table("clips").update({"viral_status": "approved"}).in_("id", pending).execute()
                 for r in rows:
