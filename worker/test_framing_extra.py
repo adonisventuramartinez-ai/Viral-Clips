@@ -30,5 +30,5 @@ k = framing.plan(samples(swap, 60), CROP)
 assert k[-2][0] < 10.0 + 3.0, k   # la última clave es la del final del clip, no el cambio
 
 # 4) _load nunca revienta aunque falten los .xml de OpenCV
-assert framing._load()[0] in ("cv2", "sk")
+assert framing._load()[0] in ("yn", "cv2", "sk")   # YuNet es el detector actual
 print("OK: mejora 1, encuadre (4 pruebas)")
