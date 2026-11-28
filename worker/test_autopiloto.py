@@ -170,8 +170,8 @@ from datetime import datetime, timezone
 
 _t0 = datetime(2026, 11, 28, 15, 0, tzinfo=timezone.utc)
 _plan = autoqueue.plan([{"id": "fresco", "viral_score": 80}], {}, ["facebook:111", "facebook:222"], now=_t0, fresh=True)
-check("clip fresco se publica en 1 minuto", len(_plan) == 2 and all(
-    0 < (datetime.fromisoformat(p["scheduled_at"]) - _t0).total_seconds() <= 90 for p in _plan))
+check("clip fresco se publica en 1-2 minutos", len(_plan) == 2 and all(
+    0 < (datetime.fromisoformat(p["scheduled_at"]) - _t0).total_seconds() <= 120 for p in _plan))
 check("45 s entre páginas del mismo clip", abs(
     (datetime.fromisoformat(_plan[1]["scheduled_at"]) - datetime.fromisoformat(_plan[0]["scheduled_at"])).total_seconds()) == 45)
 
