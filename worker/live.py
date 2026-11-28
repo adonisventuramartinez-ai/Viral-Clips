@@ -56,10 +56,16 @@ def render_original_live(win, t, out, work):
     cfg = brand.load(Path(work), template=(t.get("opts") or {}).get("brand_template"))
     logo = Path(cfg["path"]) if cfg.get("path") else None
     has_logo = bool(logo and logo.exists())
-    vf = (f"scale={original.W}:{original.H}:force_original_aspect_ratio=increase:flags=lanczos,"
-          f"crop={original.W}:{original.H},setsar=1,fps={original.FPS}")
-    cap = original.size_cap(max(1.0, float(t["end"]) - float(t["mstart"])))
-    cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", str(win)]
+    # win trae todos los trozos que cubre el momento (135 s para un clip de 75 s). Recortar aquí a la
+    # ventana real evita codificar casi el doble; con 4 CPU y la transcripción compitiendo se pasaba de 300 s.
+    ss = max(0.0, float(t["mstart"]) - float(t["base"]))
+    dur = max(1.0, float(t["end"]) - float(t["mstart"]))
+    # Recortar a 9:16 ANTES de escalar: "scale=increase" agrandaba cada cuadro a 3413x1920 para luego
+    # recortar a 1080x1920 (6.5 M px por cuadro). Es el mismo encuadre con ~5x menos píxeles.
+    boxes = "crop=round(min(iw\\,ih*9/16)/2)*2:round(min(ih\\,iw*16/9)/2)*2"
+    vf = f"{boxes},scale={original.W}:{original.H}:flags=lanczos,setsar=1,fps={original.FPS}"
+    cap = original.size_cap(dur)
+    cmd = ["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{ss:.3f}", "-i", str(win)]
     if has_logo:
         cmd += ["-i", str(logo)]
     probe_a = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index",
@@ -75,7 +81,8 @@ def render_original_live(win, t, out, work):
         cmd += ["-vf", vf, "-map", "0:v:0", "-map", f"{audio_idx}:a:0"]
     # Esta copia intermedia se vuelve a codificar en wrap_clip: aquí manda la velocidad, no la calidad final.
     # Mientras se graba el directo hay transcripción y IA compitiendo por CPU; veryfast+crf16 se pasaba de 300 s.
-    cmd += ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "20",
+    cmd += ["-t", f"{dur:.3f}",
+            "-c:v", "libx264", "-preset", "ultrafast", "-crf", "20",
             "-maxrate", str(cap), "-bufsize", str(cap * 2), "-pix_fmt", "yuv420p",
             "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(norm)]
     r = subprocess.run(cmd, capture_output=True, text=True, timeout=max(900, int((t["end"] - t["mstart"]) * 8)))
