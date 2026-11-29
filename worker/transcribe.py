@@ -14,7 +14,8 @@ import re
 
 _groq_off_until = 0.0  # tras una falla de Groq, se usa Whisper local un rato sin volver a insistir
 _key_cool = {}         # llave -> hora hasta la que descansa (sin cupo)
-_key_dead = set()      # llaves rechazadas (401/403)
+_key_dead = {}         # llave -> hora hasta la que se descarta (401/403)
+_keys_snapshot = None  # si cambian las llaves, se limpia el estado viejo
 _key_rr = 0            # reparto: cada trozo empieza por una llave distinta
 _DAILY = re.compile(r"per day|daily|per_day|perday|per-day|\basd\b", re.I)
 _HOURLY = re.compile(r"per hour|per_hour|per-hour|\bash\b", re.I)
@@ -44,7 +45,14 @@ class _KeyBusy(Exception):
 
 def _get_groq_keys():
     """Todas las llaves de Groq (3, 20 o las que tengas), limpias y sin repetir."""
-    return config.groq_keys()
+    global _keys_snapshot, _key_dead, _key_cool
+    keys = config.groq_keys()
+    snap = tuple(keys)
+    if snap != _keys_snapshot:   # rotaron las llaves: olvidar rechazos anteriores
+        _keys_snapshot = snap
+        _key_dead.clear()
+        _key_cool.clear()
+    return keys
 
 
 def transcribe(video: Path, workdir: Path):
@@ -130,7 +138,11 @@ def _post_with_keys(mp3: Path, keys: list):
     global _key_rr
     tried_wait = 0
     while True:
-        live = [k for k in keys if k not in _key_dead]
+        ahora = time.time()
+        for k in list(_key_dead):
+            if _key_dead[k] <= ahora:
+                del _key_dead[k]
+        live = [k for k in keys if _key_dead.get(k, 0) <= ahora]
         if not live:
             raise _UseLocal("todas las llaves de Groq fueron rechazadas")
         ready = [k for k in live if _key_cool.get(k, 0) <= time.time()]
@@ -148,8 +160,9 @@ def _post_with_keys(mp3: Path, keys: list):
             try:
                 return _post_chunk(mp3, key)
             except _KeyBad as e:
-                _key_dead.add(key)
-                print(f"  Transcripción: llave …{key[-4:]} descartada ({e}).", flush=True)
+                _key_dead[key] = time.time() + config.GROQ_BAD_KEY_TTL_MIN * 60
+                print(f"  Transcripción: llave …{key[-4:]} descartada ({e}); la vuelvo a probar en "
+                      f"{config.GROQ_BAD_KEY_TTL_MIN} min si sigue configurada.", flush=True)
             except _KeyBusy as e:
                 _key_cool[key] = time.time() + e.wait
                 print(f"  Transcripción: llave …{key[-4:]} sin cupo ({e}); pruebo la siguiente.", flush=True)

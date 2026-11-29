@@ -5,9 +5,13 @@ const WINDOW_MS = Number(process.env.LOGIN_WINDOW_MIN || 15) * 60 * 1000;
 const fails = new Map<string, { n: number; first: number }>();
 
 export function clientIp(req: Request) {
+  // x-real-ip lo pone el proxy de confianza (Vercel); x-forwarded-for lo puede
+  // falsificar el cliente, así que solo se usa como reserva.
+  const real = req.headers.get("x-real-ip");
+  if (real) return real.trim();
   const xff = req.headers.get("x-forwarded-for");
   if (xff) return xff.split(",")[0].trim();
-  return req.headers.get("x-real-ip") || "desconocida";
+  return "desconocida";
 }
 
 function prune(now: number) {
@@ -48,23 +52,24 @@ import { NextRequest } from "next/server";
 // un límite de ritmo nunca debe dejar a todos fuera de su propia app.
 
 export function ipDe(req: NextRequest): string {
-  const real = req.headers.get("x-real-ip");
-  if (real) return real.trim();
-  const xff = req.headers.get("x-forwarded-for");
-  if (xff) return xff.split(",")[0].trim();
-  return "desconocida";
+  return clientIp(req);
 }
 
-export async function permitido(clave: string, maximo: number, ventanaSegundos: number): Promise<boolean> {
+/**
+ * rate limit atómico (función rl_hit, migración 0021).
+ * failOpen=false en login/sesión: si la BD falla, mejor pedir que se reintente
+ * que dejar pasar fuerza bruta mientras haya un error transitorio.
+ */
+export async function permitido(clave: string, maximo: number, ventanaSegundos: number, failOpen = true): Promise<boolean> {
   try {
     const { data, error } = await supabaseAdmin.rpc("rl_hit", {
       p_clave: clave,
       p_max: maximo,
       p_ventana_seg: ventanaSegundos,
     });
-    if (error) return true;
+    if (error) return failOpen;
     return data !== false;
   } catch {
-    return true;
+    return failOpen;
   }
 }

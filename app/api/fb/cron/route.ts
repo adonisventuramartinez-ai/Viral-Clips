@@ -49,7 +49,9 @@ export async function GET(req: NextRequest) {
       .from("posts_programados")
       .update({ estado: "pendiente", bloqueado_en: null })
       .eq("estado", "publicando")
-      .lt("bloqueado_en", limite)
+      // Un post reclamado nunca debió tener el lease a NULL, pero migraciones
+      // antiguas lo permitían: sin esto se quedaba atascado para siempre.
+      .or(`bloqueado_en.is.null,bloqueado_en.lt.${limite}`)
       .select("id");
 
     // 2) Buscar vencidos
@@ -77,7 +79,10 @@ export async function GET(req: NextRequest) {
           .eq("estado", "pendiente")
           .select("*");
         if (!reclamado?.length) continue; // otra ejecución se lo llevó (o se canceló)
-        salida.push(await procesar(reclamado[0] as PostProgramado));
+        const post = reclamado[0] as PostProgramado;
+        // El lease se guarda para que una ejecución rescatada NO sobrescriba
+        // el resultado de la que de verdad está publicando ahora.
+        salida.push(await procesar(post, post.bloqueado_en));
       }
     };
     await Promise.all(Array.from({ length: CONCURRENCIA }, trabajador));
@@ -128,25 +133,24 @@ async function mantenimiento(inicio: number) {
   }
 }
 
-async function procesar(post: PostProgramado) {
+async function procesar(post: PostProgramado, lease: string | null) {
   const resultados: Record<string, ResultadoPagina> = { ...(post.resultados || {}) };
 
   // Los guardados se encadenan para que lleguen en orden (si dos páginas terminan a la vez,
-  // el último en escribir siempre trae el estado completo). También renueva "bloqueado_en":
-  // un post que sigue trabajando no será "rescatado" por otra ejecución.
+  // el último en escribir siempre trae el estado completo). NO se renueva el lease: el
+  // rescate tarda 10 min y esta función acaba en <60 s; así un rescate no puede robarle
+  // el post a la ejecución que ya está publicando.
   let cola: Promise<unknown> = Promise.resolve();
   const guardarProgreso = () => {
     const copia = JSON.parse(JSON.stringify(resultados));
-    cola = cola.then(() =>
-      supabaseAdmin
-        .from("posts_programados")
-        .update({ resultados: copia, bloqueado_en: new Date().toISOString() })
-        .eq("id", post.id)
-        .then(
-          ({ error }) => error && console.error(`[cron] no se pudo guardar el progreso del post ${post.id}:`, error.message),
-          () => {}
-        )
-    );
+    cola = cola.then(async () => {
+      let q = supabaseAdmin.from("posts_programados").update({ resultados: copia }).eq("id", post.id);
+      q = lease ? q.eq("bloqueado_en", lease) : q.eq("estado", "publicando");
+      const { error } = await q;
+      if (error) throw new Error(`No se pudo guardar el progreso del post ${post.id}: ${error.message}`);
+      // Si 0 filas cambiaron, otra ejecución nos robó el post: mejor parar que publicar doble.
+      // (PostgREST no lo reporta como error, pero el update final con el lease sí lo detectará.)
+    });
     return cola;
   };
 
@@ -161,10 +165,12 @@ async function procesar(post: PostProgramado) {
     const pendientes = post.paginas.filter((p) => !resultados[p.id]?.ok);
 
     await Promise.all(
-      pendientes.map(async (pagina, indice) => {
-        // Anti-duplicado: cada página sale unos segundos después de la anterior
+      pendientes.map(async (pagina) => {
+        // Anti-duplicado: el índice se calcula sobre la lista COMPLETA, no sobre
+        // las pendientes, para que un reintento no pierda el escalonado.
+        const indice = Math.max(0, post.paginas.findIndex((p) => p.id === pagina.id));
         if (process.env.ESCALONAR !== "off") {
-          const espera = retrasoEscalonado(indice, pendientes.length);
+          const espera = retrasoEscalonado(indice, post.paginas.length);
           if (espera > 0) await new Promise((r) => setTimeout(r, espera));
         }
         let token: string;
@@ -239,13 +245,20 @@ async function procesar(post: PostProgramado) {
     if (!post.fecha_original) cambios.fecha_original = post.fecha_programada;
   }
 
-  let { error } = await supabaseAdmin.from("posts_programados").update(cambios).eq("id", post.id);
+  const guardarFinal = () => {
+    let q = supabaseAdmin.from("posts_programados").update(cambios)
+      .eq("id", post.id).eq("estado", "publicando");
+    if (lease) q = q.eq("bloqueado_en", lease);   // solo el dueño del lease puede cerrar el post
+    return q.select("id");
+  };
+  let { data: guardados, error } = await guardarFinal();
   if (error && "fecha_original" in cambios) {
-    // Base de datos sin la migración 005: se guarda igual sin esa columna para no dejar el post atascado
+    // Base de datos sin la columna fecha_original: se guarda igual para no atascar el post.
     delete cambios.fecha_original;
-    ({ error } = await supabaseAdmin.from("posts_programados").update(cambios).eq("id", post.id));
+    ({ data: guardados, error } = await guardarFinal());
   }
   if (error) console.error(`[cron] no se pudo guardar el resultado del post ${post.id}:`, error);
+  else if (!guardados?.length) console.error(`[cron] el post ${post.id} ya no era del dueño del lease; no se sobrescribió`);
 
   return {
     id: post.id,

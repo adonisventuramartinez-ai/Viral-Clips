@@ -134,7 +134,7 @@ export async function GET(req: NextRequest) {
     const seguidoresMax = paginas.length && paginas.every((p) => p.seguidores !== null)
       ? Math.max(...paginas.map((p) => p.seguidores as number)) : null;
     const avisos = diagnosticar(maduras, seguidoresMax);
-    if (!tablaOk) avisos.push("Opcional: ejecuta la migración 007_metricas_posts.sql en Supabase para guardar historial y acelerar esta pantalla.");
+    if (!tablaOk) avisos.push("Opcional: ejecuta supabase/migrations/0023_metricas_posts.sql para guardar historial y acelerar esta pantalla.");
     if (!items.length) avisos.push("Aún no hay publicaciones programadas completadas. Las de “Publicar ahora” no guardan su id en el servidor: usa Programar o Lote para ver métricas aquí.");
 
     return NextResponse.json({

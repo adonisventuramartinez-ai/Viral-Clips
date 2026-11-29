@@ -147,7 +147,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Conecta una cuenta de Facebook y elige al menos una página" }, { status: 400 });
     }
     const max_per_run = Math.max(1, Math.min(25, Number(b.max_per_run ?? current.data.max_per_run) || 5));
-    const auto_approve = action === "encender" ? true : b.auto_approve === undefined ? current.data.auto_approve : Boolean(b.auto_approve);
+    // Respetar el interruptor del usuario también al encender: nunca forzar aprobación automática.
+    const auto_approve = b.auto_approve === undefined ? current.data.auto_approve : Boolean(b.auto_approve);
     const r = await db.from("connections").upsert({
       network: "autopilot",
       data: {

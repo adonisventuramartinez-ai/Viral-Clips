@@ -2,10 +2,9 @@
 import { useState } from "react";
 import Link from "next/link";
 import type { Clip } from "@/lib/types";
+import { tagsPara } from "@/lib/social";
 
-const TAGS = ["#fyp", "#viral", "#clips", "#streamer"];
 type Net = "tiktok" | "shorts" | "reels";
-const uniq = (a: string[]) => a.filter((t, i) => a.findIndex((x) => x.toLowerCase() === t.toLowerCase()) === i);
 
 export default function ClipCard({ clip, onDeleted, onAdjusted }: { clip: Clip; onDeleted?: (id: string) => void; onAdjusted?: () => void }) {
   const real = Boolean(clip.videoUrl);
@@ -104,17 +103,20 @@ export default function ClipCard({ clip, onDeleted, onAdjusted }: { clip: Clip; 
     if (!res || !res.ok) setPub(!next);
   }
 
-  // Texto listo para pegar en cada red. Con paquete (clips nuevos) usa el texto propio de cada red; si no, la descripción y hashtags de siempre.
+  // Texto listo para pegar: frase con sentido + marca primero. Nunca el título del clip.
   function textFor(net: Net) {
     const p = clip.pack;
-    if (net === "tiktok" && p?.tiktok?.caption) return `${p.tiktok.caption}\n${(p.tiktok.hashtags ?? []).join(" ")}`;
-    if (net === "reels" && p?.reels?.caption) return `${p.reels.caption}\n${(p.reels.hashtags ?? []).join(" ")}`;
-    if (net === "shorts" && p?.shorts?.title) return `${p.shorts.title}\n${p.shorts.description ? p.shorts.description + "\n" : ""}${(p.shorts.hashtags ?? []).join(" ")}`;
-    const tags = clip.hashtags && clip.hashtags.length ? clip.hashtags : TAGS;
-    const desc = clip.description ?? "";
-    if (net === "tiktok") return `${clip.title}\n${uniq([...tags.slice(0, 5), "#fyp"]).join(" ")}`;
-    if (net === "shorts") return `${clip.title}\n${desc ? desc + "\n" : ""}${uniq([...tags.slice(0, 4), "#Shorts"]).join(" ")}`;
-    return `${desc || clip.title}\n${tags.slice(0, 8).join(" ")}`;
+    const frase = (clip.description || "").split("\n").filter(Boolean)[0]?.trim() || "Mira lo que pasó";
+    if (net === "tiktok") {
+      const cuerpo = p?.tiktok?.caption || frase;
+      return `${cuerpo}\n${tagsPara(p?.tiktok?.hashtags ?? clip.hashtags, 5).join(" ")}`;
+    }
+    if (net === "reels") {
+      const cuerpo = p?.reels?.caption || frase;
+      return `${cuerpo}\n${tagsPara(p?.reels?.hashtags ?? clip.hashtags, 5).join(" ")}`;
+    }
+    const cuerpo = p?.shorts?.description || frase;
+    return `${cuerpo}\n${tagsPara(p?.shorts?.hashtags ?? clip.hashtags, 4).join(" ")}`;
   }
 
   async function copyText(net: Net) {

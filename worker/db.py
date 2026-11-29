@@ -18,7 +18,10 @@ def requeue_stale(hours=3):
     """Si el worker murió a mitad, devuelve a la cola los jobs que llevan mucho 'running'.
     Si ya agotaron sus intentos (algo los tumba siempre), los deja en error en vez de repetirlos para siempre."""
     limit = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat()
-    rows = sb.table("jobs").select("id,attempts,source_id").eq("status", "running").lt("locked_at", limit).execute().data or []
+    # Un 'record' no se reencola: al reejecutarlo se mezclan sesiones de ffmpeg y
+    # se puede reingestar el mismo segmento. Los directos se cierran al arrancar.
+    rows = (sb.table("jobs").select("id,attempts,source_id,type").eq("status", "running")
+            .neq("type", "record").lt("locked_at", limit).execute().data or [])
     for r in rows:
         if int(r.get("attempts") or 0) >= config.JOB_MAX_ATTEMPTS:
             finish_job(r["id"], ok=False, error="El worker se detuvo varias veces con este trabajo")
@@ -297,13 +300,20 @@ _hb_warned = 0.0
 
 
 BASE_INFO = {}   # datos fijos que siempre van en el latido (redes configuradas, cola automática)
+_write_state = {"fails": 0, "last_ok": time.time(), "last_warn": 0.0, "last_error": ""}
 
 
 def heartbeat(info=None):
     """Avisa a la web que el worker está vivo (tabla worker_status). Nunca tumba al worker."""
     global _hb_warned
     try:
-        sb.table("worker_status").upsert({"id": 1, "seen_at": now(), "info": {**BASE_INFO, **(info or {})}}).execute()
+        info_ = {
+            **BASE_INFO,
+            "write_failures": _write_state["fails"],      # escrituras de progreso/latido que fallaron seguidas
+            "progress_age_sec": int(time.time() - _write_state["last_ok"]),
+            **(info or {}),
+        }
+        sb.table("worker_status").upsert({"id": 1, "seen_at": now(), "info": info_}).execute()
     except Exception as e:  # noqa: BLE001
         global _hb_warned
         if time.time() - _hb_warned > 300:   # avisar cada 5 min, no solo la primera vez
@@ -315,13 +325,20 @@ def _safe_write(fn, what):
     """Escritura auxiliar (latidos/progreso): reintenta una vez y NUNCA tumba el directo."""
     for attempt in range(2):
         try:
-            return fn()
+            out = fn()
+            _write_state.update({"fails": 0, "last_ok": time.time(), "last_error": ""})
+            return out
         except Exception as e:  # noqa: BLE001
             if attempt == 0:
                 time.sleep(0.4)
                 continue
-            print(f"Aviso: no pude {what} ({str(e)[:140]}). Se reintentará en el próximo ciclo.", flush=True)
-            return None
+            _write_state["fails"] += 1
+            _write_state["last_error"] = str(e)[:140]
+            if time.time() - _write_state["last_warn"] > 120:
+                print(f"Aviso: no pude {what} ({_write_state['last_error']}). "
+                      f"Fallas seguidas: {_write_state['fails']}. Se reintentará en el próximo ciclo.", flush=True)
+                _write_state["last_warn"] = time.time()
+            return False
 
 
 def touch_job(job_id):
@@ -483,6 +500,15 @@ def recover_posts():
     """Al arrancar: todo post en 'publishing' quedó a medias (el worker se cayó). Se marca en error y NO se repite solo, para no publicar doble."""
     sb.table("posts").update({"status": "error", "error": "Interrumpido mientras publicaba. Revisa tu página antes de reintentar."}) \
         .eq("status", "publishing").execute()
+
+
+def recover_stale_posts(minutes=15):
+    """Rescate con antigüedad: no toca publicaciones que otro worker esté haciendo ahora."""
+    limite = (datetime.now(timezone.utc) - timedelta(minutes=minutes)).isoformat()
+    sb.table("posts").update({
+        "status": "error",
+        "error": "Interrumpido mientras publicaba. Revisa tu página antes de reintentar.",
+    }).eq("status", "publishing").lt("created_at", limite).execute()
 
 
 # ----------------------------------------------------------------------------- Parte 9: clips automáticos (migración 0011)
@@ -902,7 +928,7 @@ def autopilot_config(every=15):
         return _ap["row"]
 
     row = {}
-    secret = config.R2_SECRET_ACCESS_KEY
+    secret = config.AUTOPILOT_SECRET
     try:
         if config.WEB_URL and secret:
             body = _json.dumps({"worker": True}).encode("utf-8")
@@ -927,10 +953,11 @@ def autopilot_config(every=15):
 
     if row.get("enabled"):
         # Los interruptores viven en la BD del worker; encender el piloto los activa aquí también.
-        for sql in (
-            lambda: sb.table("app_switches").upsert({"id": 1, "discover": True, "auto_queue": True}).execute(),
-            lambda: sb.table("viral_config").upsert({"id": 1, "require_approval": False}).execute(),
-        ):
+        pasos = [lambda: sb.table("app_switches").upsert({"id": 1, "discover": True, "auto_queue": True}).execute()]
+        if row.get("auto_approve"):
+            # Si el usuario pidió revisión humana, NO pisamos su interruptor.
+            pasos.append(lambda: sb.table("viral_config").upsert({"id": 1, "require_approval": False}).execute())
+        for sql in pasos:
             try:
                 sql()
             except Exception:  # noqa: BLE001
@@ -959,7 +986,7 @@ def _viral_aprobable(r):
         score = float(v.get("score") or r.get("viral_score") or 0)
     except (TypeError, ValueError):
         return False
-    return score >= config.VIRAL_MIN_SCORE and not (v.get("risks") or [])
+    return score >= config.AUTOPILOT_MIN_UNREVIEWED and not (v.get("risks") or [])
 
 
 def _overlap_ratio(a, b):
@@ -971,7 +998,10 @@ def _overlap_ratio(a, b):
         return 0.0
     if fin <= ini or fin2 <= ini2:
         return 0.0
-    return max(0.0, min(fin, fin2) - max(ini, ini2)) / min(fin - ini, fin2 - ini2)
+    solape = max(0.0, min(fin, fin2) - max(ini, ini2))
+    if solape < config.DEDUPE_OVERLAP_MIN_SEC:
+        return 0.0
+    return solape / min(fin - ini, fin2 - ini2)
 
 
 def _dedupe_moments(rows, used, limit):
@@ -1001,14 +1031,16 @@ def clips_ready_for_autopilot(page_ids, limit=10, auto_approve=False):
                 .order("created_at", desc=True).limit(60).execute().data or [])
         rows = [r for r in rows if r.get("publish_status") not in ("scheduled", "published")]
         if auto_approve:
-            rows = [r for r in rows if r.get("viral_status") != "review" or _viral_aprobable(r)]
+            # Nada de publicar sin revisar por debajo de 90, venga en 'ready' o en 'review'.
+            rows = [r for r in rows if r.get("viral_status") == "approved" or _viral_aprobable(r)]
         if not rows:
             return []
         nets = [f"facebook:{p}" for p in page_ids]
         # Un mismo momento con otro título NO se publica dos veces, aunque tenga otro clip_id.
         used = []
         try:
-            posted = [p["clip_id"] for p in (sb.table("posts").select("clip_id").in_("network", nets).limit(500).execute().data or [])]
+            posted = [p["clip_id"] for p in (sb.table("posts").select("clip_id,status").in_("network", nets)
+                      .in_("status", ["queued", "publishing", "published"]).limit(500).execute().data or [])]
             if posted:
                 used += sb.table("clips").select("id,start_sec,end_sec").in_("id", posted).limit(200).execute().data or []
             sources = list({r.get("source_id") for r in rows if r.get("source_id")})
@@ -1028,7 +1060,14 @@ def clips_ready_for_autopilot(page_ids, limit=10, auto_approve=False):
         have = {}
         for p in sb.table("posts").select("clip_id,network").in_("network", nets).in_("clip_id", [r["id"] for r in rows]).execute().data or []:
             have.setdefault(p["clip_id"], set()).add(p["network"])
-        return [r for r in rows if set(nets) - have.get(r["id"], set()) == set(nets)][:limit]
+        # Un clip que ya salió en la página A debe poder completar B y C.
+        out = []
+        for r in rows:
+            pendientes = [n for n in nets if n not in have.get(r["id"], set())]
+            if pendientes:
+                r["_nets"] = pendientes
+                out.append(r)
+        return out[:limit]
     except Exception:  # noqa: BLE001
         return []
 

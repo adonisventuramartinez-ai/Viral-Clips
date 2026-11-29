@@ -19,7 +19,9 @@ export type AutopilotConfig = {
  * de Tigris/R2, que ya existe en worker/.env y en Vercel (mismo valor, sin enviarlo nunca).
  */
 function secretoCompartido(): string {
-  return limpiarEnv(process.env.R2_SECRET_ACCESS_KEY || "");
+  // Mejor secreto propio y dedicado; por compatibilidad se sigue aceptando la
+  // clave de Tigris como reserva (la que ya tenían desplegada worker y web).
+  return limpiarEnv(process.env.AUTOPILOT_SECRET || process.env.R2_SECRET_ACCESS_KEY || "");
 }
 
 export function autorizadoWorker(rawBody: string, header: string | null): boolean {
@@ -32,7 +34,7 @@ export function autorizadoWorker(rawBody: string, header: string | null): boolea
 
 export async function leerConfig(): Promise<{ error: string | null; data: AutopilotConfig }> {
   const vacia: AutopilotConfig = { enabled: false, page_ids: [], auto_approve: true, max_per_run: 5, updated_at: null };
-  if (!secretoCompartido()) return { error: "Falta R2_SECRET_ACCESS_KEY en Vercel (la misma de worker/.env)", data: vacia };
+  if (!secretoCompartido()) return { error: "Falta AUTOPILOT_SECRET en Vercel (o R2_SECRET_ACCESS_KEY, la misma de worker/.env)", data: vacia };
   const { data, error } = await supabaseAdmin
     .from("connections")
     .select("data,updated_at")

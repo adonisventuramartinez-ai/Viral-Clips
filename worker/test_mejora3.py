@@ -19,14 +19,16 @@ raw = {"tiktok": {"caption": "x " * 200, "hashtags": ["viral", "#Viral", "con es
        "first_comment": "¿Quién tiene la razón?"}
 p = packager.clean_pack(raw, "Mi título", ["#base"])
 assert len(p["tiktok"]["caption"]) <= packager.TIKTOK_CAP + 1, p["tiktok"]["caption"]
-assert "#fyp" in p["tiktok"]["hashtags"] and len(p["tiktok"]["hashtags"]) <= 5
+assert p["tiktok"]["hashtags"][:2] == packager.BRAND_TAGS and len(p["tiktok"]["hashtags"]) <= 5
+assert not any(t.lstrip("#").lower() in packager.BANNED_TAGS for t in p["tiktok"]["hashtags"])
 assert len({t.lower() for t in p["tiktok"]["hashtags"]}) == len(p["tiktok"]["hashtags"])      # sin repetidos (viral/#Viral)
 assert all(t.startswith("#") and " " not in t for t in p["tiktok"]["hashtags"])
 assert p["reels"]["caption"].count("\n") <= 2 and "cuatro" not in p["reels"]["caption"]
-assert len(p["shorts"]["title"]) <= packager.SHORTS_TITLE + 1 and "#Shorts" in p["shorts"]["hashtags"]
+assert len(p["shorts"]["title"]) <= packager.SHORTS_TITLE + 1 and p["shorts"]["hashtags"][:2] == packager.BRAND_TAGS
+assert "#Shorts" not in p["shorts"]["hashtags"]
 assert p["hooks"][0] == "¡No lo vas a creer!" and len(p["hooks"]) == 3
 assert "Mi título" not in p["hooks"] and len({h.lower() for h in p["hooks"]}) == 3          # sin copias ni el título
-assert packager.clean_pack(None, "T")["shorts"]["title"] == "T"                                # basura -> paquete completo igual
+assert packager.clean_pack(None, "T")["shorts"]["title"] == "Mira lo que pasó"                  # basura -> frase, no título
 
 fb = packager.fallback_pack("Pelea en vivo", "Se armó", ["#alofoke"], "MIRA ESTO")
 assert fb["source"] == "plantilla" and fb["hooks"][0] == "MIRA ESTO" and fb["reels"]["caption"].endswith("👇")

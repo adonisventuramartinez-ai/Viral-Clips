@@ -23,11 +23,12 @@ export async function middleware(req: NextRequest) {
     "/api/logout",
     "/api/cron",
     "/api/fb/cron",
+    "/api/fb/health",   // monitor de disponibilidad: pública y mínima, sin datos sensibles
     "/api/fb/admin/login",
   ];
   if (publicas.includes(pathname)) return NextResponse.next();
   // El worker llama sin cookie de la app: el POST del piloto valida su firma HMAC
-  // con R2_SECRET_ACCESS_KEY por dentro (y la UI comprueba su sesión allí mismo).
+  // con AUTOPILOT_SECRET por dentro (y la UI comprueba su sesión allí mismo).
   // El GET sigue protegido aquí para no exponer la cola públicamente.
   if (req.method === "POST" && (pathname === "/api/autopiloto" || pathname === "/api/autopiloto/publicar")) {
     return NextResponse.next();

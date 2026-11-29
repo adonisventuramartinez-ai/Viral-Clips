@@ -306,7 +306,8 @@ def apply_to_pack(pack, v):
     """Pone los hashtags y el título viral dentro del paquete por red, para que copiar/publicar use lo mejor."""
     if not isinstance(pack, dict) or not v:
         return pack
-    tags = [t for t in (v.get("hashtags") or []) if str(t).lower().lstrip("#") not in {"fyp", "viral", "shorts", "clips"}]
+    prohibidos = {"fyp", "viral", "shorts", "clips", "tiktokshorts"}
+    tags = [t for t in (v.get("hashtags") or []) if str(t).lower().lstrip("#") not in prohibidos]
     for net, cap in (("tiktok", 6), ("reels", 6), ("shorts", 6)):
         p = pack.get(net)
         if not isinstance(p, dict):
@@ -318,8 +319,7 @@ def apply_to_pack(pack, v):
                 seen.add(k)
                 final.append(t)
         p["hashtags"] = final[:cap]
-    if isinstance(pack.get("shorts"), dict):
-        pack["shorts"]["title"] = v["title"][:70]
+    # El título viral se usa para la miniatura, nunca como texto de la red.
     return pack
 
 

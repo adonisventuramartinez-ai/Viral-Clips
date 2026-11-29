@@ -17,6 +17,9 @@ STORAGE_DRIVER = (os.environ.get("STORAGE_DRIVER") or "supabase").strip().lower(
 R2_ACCOUNT_ID = os.environ.get("R2_ACCOUNT_ID", "")
 R2_ACCESS_KEY_ID = os.environ.get("R2_ACCESS_KEY_ID", "")
 R2_SECRET_ACCESS_KEY = os.environ.get("R2_SECRET_ACCESS_KEY", "")
+# Secreto dedicado del puente worker → web para el piloto automático.
+# Si no está definido se usa la clave de Tigris (compatibilidad con despliegues anteriores).
+AUTOPILOT_SECRET = os.environ.get("AUTOPILOT_SECRET", "") or R2_SECRET_ACCESS_KEY
 R2_CLIPS_BUCKET = os.environ.get("R2_CLIPS_BUCKET", "clips")
 R2_ENDPOINT = os.environ.get("R2_ENDPOINT", "")
 R2_REGION = os.environ.get("R2_REGION", "auto")  # Tigris usa 'auto'; Backblaze B2 usa su región (ej. us-west-004)
@@ -68,6 +71,9 @@ LLM_PROVIDER = os.environ.get("LLM_PROVIDER") or ("anthropic" if ANTHROPIC_API_K
 # Transcripción: si hay GROQ_API_KEY se usa la nube (rápido); si no, faster-whisper local.
 WHISPER_MODEL = os.environ.get("WHISPER_MODEL", "small")
 LANGUAGE = os.environ.get("LANGUAGE", "es")
+# Una llave de Groq rechazada (401) se descarta un rato, no para siempre: permite
+# rotar llaves en caliente sin reiniciar el contenedor.
+GROQ_BAD_KEY_TTL_MIN = max(5, int(os.environ.get("GROQ_BAD_KEY_TTL_MIN") or 60))
 
 # "crop" = el video llena TODA la pantalla vertical 9:16 (por defecto); "blur" = video chico centrado con fondo difuminado
 CLIP_LAYOUT = (os.environ.get("CLIP_LAYOUT") or "crop").strip().lower()
@@ -403,7 +409,10 @@ POSTER_SECONDS = int(os.environ.get("POSTER_SECONDS") or 30)               # cad
 AUTOQUEUE_TICK_SECONDS = int(os.environ.get("AUTOQUEUE_TICK_SECONDS") or 60)  # cada cuánto arma la cola el piloto (antes 2 min)
 AUTOPILOT_FRESH_MIN = int(os.environ.get("AUTOPILOT_FRESH_MIN") or 20)      # clip nuevo = publicar ya, sin esperar la "mejor hora"
 AUTOPILOT_GAP_MIN = max(15, int(os.environ.get("AUTOPILOT_GAP_MIN") or 60))  # 1 clip por hora por página: no comerse el alcance entre clips
+# El piloto solo auto-aprueba LO QUE NO REVISÓ UNA PERSONA desde 90; por debajo, revisión humana.
+AUTOPILOT_MIN_UNREVIEWED = min(100, max(1, int(os.environ.get("AUTOPILOT_MIN_UNREVIEWED") or 90)))
 DEDUPE_OVERLAP = min(0.9, max(0.1, float(os.environ.get("DEDUPE_OVERLAP") or 0.35)))  # mismo momento = traslape de ventanas
+DEDUPE_OVERLAP_MIN_SEC = max(0, float(os.environ.get("DEDUPE_OVERLAP_MIN_SEC") or 10))  # 7 s de traslape no era el mismo momento
 # Instagram Reels (Graph API): cuenta Business/Creator enlazada a tu página. El token de la página sirve.
 IG_USER_ID = os.environ.get("IG_USER_ID", "").strip()
 IG_TOKEN = (os.environ.get("IG_TOKEN") or os.environ.get("FB_PAGE_TOKEN") or "").strip()

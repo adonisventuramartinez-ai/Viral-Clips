@@ -17,7 +17,7 @@ const DIAS_SESION = 7;
 export async function POST(req: NextRequest) {
   try {
     // Cada intento llama a Facebook (debug_token): se limita por IP para que nadie lo use de martillo
-    if (!(await permitido(`sesion:${ipDe(req)}`, 60, 300))) {
+    if (!(await permitido(`sesion:${ipDe(req)}`, 60, 300, false))) {
       return NextResponse.json({ error: "Demasiados intentos. Espera un momento." }, { status: 429 });
     }
     const { token } = await req.json();

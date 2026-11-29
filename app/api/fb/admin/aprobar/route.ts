@@ -6,7 +6,10 @@ export async function POST(req: NextRequest) {
   if (!(await adminDe(req))) return noAutorizado();
 
   const { fb_id, accion } = await req.json();
-  if (!fb_id || !["aprobar", "rechazar"].includes(accion)) {
+  const valor = String(fb_id ?? "").trim();
+  // El mismo campo sirve para fb_id y para código de 6 dígitos. Solo números:
+  // así nadie puede inyectar un filtro PostgREST con comas en .or().
+  if (!/^\d{5,20}$/.test(valor) || !["aprobar", "rechazar"].includes(accion)) {
     return NextResponse.json({ error: "Datos inválidos" }, { status: 400 });
   }
 
@@ -18,7 +21,7 @@ export async function POST(req: NextRequest) {
       estado: nuevoEstado,
       aprobado_en: accion === "aprobar" ? new Date().toISOString() : null,
     })
-    .or(`fb_id.eq.${fb_id},codigo_solicitud.eq.${fb_id}`)
+    .or(`fb_id.eq.${valor},codigo_solicitud.eq.${valor}`)
     .select("fb_id, estado, aprobado_en");
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });

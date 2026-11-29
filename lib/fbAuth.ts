@@ -15,10 +15,12 @@ async function usuarioSigueAprobado(fbId: string): Promise<boolean> {
       .select("estado")
       .eq("fb_id", fbId)
       .maybeSingle();
-    if (error) return true; // si la BD falla momentáneamente no dejamos a todos fuera: la firma ya es válida
+    // Fallo cerrado: una cookie firmada vale días; si no podemos confirmar la aprobación,
+    // no dejamos entrar a alguien que pudo ser rechazado mientras la BD no respondía.
+    if (error) return false;
     return data?.estado === "aprobado";
   } catch {
-    return true;
+    return false;
   }
 }
 

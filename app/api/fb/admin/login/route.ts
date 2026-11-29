@@ -15,7 +15,7 @@ function iguales(a: string, b: string): boolean {
 export async function POST(req: NextRequest) {
   // Freno a la fuerza bruta: 8 intentos por IP cada 15 min
   // (sin tope global a propósito: así un atacante no puede dejar al admin fuera)
-  if (!(await permitido(`admin:${ipDe(req)}`, 8, 900))) {
+  if (!(await permitido(`admin:${ipDe(req)}`, 8, 900, false))) {
     return NextResponse.json({ error: "Demasiados intentos. Espera unos minutos." }, { status: 429 });
   }
 

@@ -93,7 +93,7 @@ llm.ask = orig
 pack = {"tiktok": {"caption": "a", "hashtags": ["#x"]}, "reels": {"caption": "b", "hashtags": []}, "shorts": {"title": "t", "description": "d", "hashtags": ["#Shorts"]}}
 viral.apply_to_pack(pack, v)
 check("pack recibe hashtags de marca/tema", pack["tiktok"]["hashtags"][:2] == viral.BRAND_TAGS and pack["shorts"]["hashtags"][:2] == viral.BRAND_TAGS and all("#Shorts" != t for t in pack["shorts"]["hashtags"]))
-check("pack recibe el título", pack["shorts"]["title"] == v["title"][:70])
+check("pack NO recibe el título clickbait", pack["shorts"]["title"] == "t" and v["title"] not in pack["shorts"]["title"])
 check("apply_to_pack tolera basura", viral.apply_to_pack(None, v) is None and viral.apply_to_pack({}, None) == {})
 
 # ---- tick con base de datos simulada

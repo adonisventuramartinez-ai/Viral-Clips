@@ -32,7 +32,7 @@ export async function GET(req: NextRequest) {
   const obligatorias = [
     "FB_APP_ID", "FB_APP_SECRET", "NEXT_PUBLIC_FB_APP_ID",
     "SUPABASE_URL", "SUPABASE_SECRET_KEY", "NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_ANON_KEY",
-    "ENCRYPTION_KEY", "CRON_SECRET", "ADMIN_PASSWORD",
+    "ENCRYPTION_KEY", "CRON_SECRET", "ADMIN_PASSWORD", "APP_PASSWORD",
   ];
   const alternativas: Record<string, string> = {
     SUPABASE_URL: "NEXT_PUBLIC_SUPABASE_URL",
@@ -65,10 +65,14 @@ export async function GET(req: NextRequest) {
   }
   add("clave", "ENCRYPTION_KEY", /^[0-9a-fA-F]{64}$/.test(clave) ? "ok" : "error",
     /^[0-9a-fA-F]{64}$/.test(clave) ? "Formato correcto (64 hex)" : "Debe ser hex de 64 caracteres (openssl rand -hex 32). Si la cambias, los tokens ya guardados dejan de funcionar.");
-  if (!hay("SESSION_SECRET")) add("sesion", "SESSION_SECRET", "aviso", "No definido: las sesiones se firman con ENCRYPTION_KEY. Mejor usar un secreto distinto (openssl rand -hex 32).");
+  if (!hay("SESSION_SECRET")) add("sesion", "SESSION_SECRET", "aviso", "No definido: las sesiones se firman con APP_PASSWORD. Mejor usar un secreto distinto (openssl rand -hex 32).");
+  add("piloto", "Puente worker → web", hay("AUTOPILOT_SECRET") || hay("R2_SECRET_ACCESS_KEY") ? "ok" : "aviso",
+    hay("AUTOPILOT_SECRET") || hay("R2_SECRET_ACCESS_KEY")
+      ? "Secreto compartido presente (AUTOPILOT_SECRET o R2_SECRET_ACCESS_KEY)"
+      : "Falta AUTOPILOT_SECRET (o R2_SECRET_ACCESS_KEY): el piloto automático no podrá publicar");
   if (!hay("NEXT_PUBLIC_APP_URL")) add("url", "NEXT_PUBLIC_APP_URL", "aviso", "No definido: se usa el dominio de cada petición. Defínelo con tu dominio final para que el login de Facebook no falle en previews.");
 
-  // ---- Base de datos: tablas y columnas de la migración 005
+  // ---- Base de datos: tablas y columnas de PEGAR-FACEBOOK.sql
   const comprobaciones: [string, string, string][] = [
     ["usuarios_autorizados", "fb_id", "Tabla usuarios_autorizados"],
     ["cuentas_fb", "token_invalido_en", "Tabla cuentas_fb (+ token_invalido_en)"],
@@ -88,12 +92,12 @@ export async function GET(req: NextRequest) {
     }
   }
   add("db", "Base de datos", faltantesDb.length ? "error" : "ok",
-    faltantesDb.length ? `Falta o falla: ${faltantesDb.join("; ")}. Ejecuta supabase/migrations/005_esquema_completo_y_automatizacion.sql` : "Todas las tablas y columnas existen");
+    faltantesDb.length ? `Falta o falla: ${faltantesDb.join("; ")}. Ejecuta supabase/PEGAR-FACEBOOK.sql` : "Todas las tablas y columnas existen");
 
   try {
     const { data, error } = await supabaseAdmin.rpc("rl_hit", { p_clave: "diagnostico", p_max: 1_000_000, p_ventana_seg: 60 });
     add("rl", "Límite de intentos (rl_hit)", !error && data === true ? "ok" : "aviso",
-      !error && data === true ? "Función disponible" : "La función rl_hit no existe: el login no tiene freno anti fuerza bruta (migración 005)");
+      !error && data === true ? "Función disponible" : "La función rl_hit no existe: el login no tiene freno anti fuerza bruta (migración 0021_rate_limit.sql)");
   } catch {
     add("rl", "Límite de intentos (rl_hit)", "aviso", "No se pudo comprobar");
   }
@@ -101,9 +105,9 @@ export async function GET(req: NextRequest) {
   // ---- Storage
   try {
     const { data, error } = await supabaseAdmin.storage.getBucket(BUCKET);
-    if (error || !data) add("bucket", "Bucket de archivos", "error", `No existe el bucket "${BUCKET}" (migración 005 o créalo en Storage)`);
+    if (error || !data) add("bucket", "Bucket de archivos", "error", `No existe el bucket "${BUCKET}" (PEGAR-FACEBOOK.sql o créalo en Storage)`);
     else add("bucket", "Bucket de archivos", data.public ? "error" : "ok",
-      data.public ? "El bucket es PÚBLICO: cualquiera con la URL puede ver tus videos. Ponlo privado (migración 005)." : "Existe y es privado");
+      data.public ? "El bucket es PÚBLICO: cualquiera con la URL puede ver tus videos. Ponlo privado (PEGAR-FACEBOOK.sql)." : "Existe y es privado");
   } catch (e: any) {
     add("bucket", "Bucket de archivos", "error", e?.message || "No se pudo comprobar");
   }

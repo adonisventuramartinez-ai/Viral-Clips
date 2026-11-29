@@ -14,6 +14,8 @@ SHORTS_TITLE = 70
 SHORTS_DESC = 300
 HOOK_MAX = 60
 MAX_TAGS = {"tiktok": 5, "reels": 5, "shorts": 4}
+# Nunca se guardan ni se copian estos tags: no aportan y la marca va primero.
+BANNED_TAGS = {"fyp", "viral", "shorts", "clips", "tiktokshorts"}
 
 PROMPT = """Eres el community manager de una página de clips de "{show}". Español dominicano natural, sin groserías ni insultos, sin inventar datos.
 Del clip saca el paquete de publicación. Devuelve SOLO JSON con esta forma:
@@ -36,7 +38,7 @@ def _tags(raw, limit, extra=()):
     for t in list(extra) + list(raw or []):
         t = re.sub(r"[^\w#áéíóúüñÁÉÍÓÚÜÑ]", "", str(t).replace(" ", ""))
         t = "#" + t.lstrip("#")
-        if len(t) < 3 or len(t) > 30 or t.lower() in seen:
+        if len(t) < 3 or len(t) > 30 or t.lower() in seen or t.lstrip("#").lower() in BANNED_TAGS:
             continue
         seen.add(t.lower())
         out.append(t)
@@ -54,9 +56,10 @@ def _cut(text, n):
 
 def fallback_pack(title, description="", hashtags=None, hook=None):
     """Plantilla sin IA: sirve cuando no hay cupo y deja algo usable."""
-    title = _cut(title or "Mira esto", SHORTS_TITLE)
+    # La plantilla nunca copia el título clickbait: usa el resumen como frase.
+    title = _cut(description or title or "Mira esto", SHORTS_TITLE)
     desc = _cut(description or title, SHORTS_DESC)
-    tags = hashtags or ["#viral", "#clips"]
+    tags = hashtags or list(BRAND_TAGS)
     hooks = [h for h in [hook, "MIRA LO QUE PASÓ", "NADIE LO ESPERABA"] if h]
     return clean_pack({
         "tiktok": {"caption": title, "hashtags": tags},
@@ -84,14 +87,15 @@ def clean_pack(d, title="", base_tags=None, source="ia"):
         if h and h.lower() not in seen and h.lower() != str(title).lower():
             seen.add(h.lower())
             hooks.append(h)
+    frase = "Mira lo que pasó"
     return {
-        "tiktok": {"caption": _cut(tt.get("caption") or title, TIKTOK_CAP),
-                   "hashtags": _tags(tt.get("hashtags") or base_tags, MAX_TAGS["tiktok"], ["#fyp"])},
-        "reels": {"caption": _reels_caption(rl.get("caption") or title),
-                  "hashtags": _tags(rl.get("hashtags") or base_tags, MAX_TAGS["reels"])},
-        "shorts": {"title": _cut(sh.get("title") or title, SHORTS_TITLE),
+        "tiktok": {"caption": _cut(tt.get("caption") or frase, TIKTOK_CAP),
+                   "hashtags": _tags(tt.get("hashtags") or base_tags, MAX_TAGS["tiktok"], BRAND_TAGS)},
+        "reels": {"caption": _reels_caption(rl.get("caption") or frase),
+                  "hashtags": _tags(rl.get("hashtags") or base_tags, MAX_TAGS["reels"], BRAND_TAGS)},
+        "shorts": {"title": _cut(sh.get("title") or frase, SHORTS_TITLE),
                    "description": _cut(sh.get("description") or "", SHORTS_DESC),
-                   "hashtags": _tags(sh.get("hashtags") or base_tags, MAX_TAGS["shorts"], ["#Shorts"])},
+                   "hashtags": _tags(sh.get("hashtags") or base_tags, MAX_TAGS["shorts"], BRAND_TAGS)},
         "hooks": hooks[:3],
         "first_comment": _cut(d.get("first_comment") or "", 140),
         "source": source,
@@ -165,6 +169,6 @@ def caption_for(clip, net="reels"):
     pack = clip.get("pack")
     p = pack.get(net) if isinstance(pack, dict) and isinstance(pack.get(net), dict) else {}
     own = [t for t in list(p.get("hashtags") or []) + list(clip.get("hashtags") or [])
-           if str(t).lower().lstrip("#") not in {"fyp", "viral", "shorts", "clips", "tiktokshorts"}]
+           if str(t).lower().lstrip("#") not in BANNED_TAGS]
     tags = _tags(BRAND_TAGS + own, 6)
     return "\n".join(x for x in [short_phrase(clip), " ".join(tags)] if x).strip()

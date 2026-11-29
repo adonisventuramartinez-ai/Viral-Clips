@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { serverClient } from "@/lib/supabase";
 import { signClipPaths } from "@/lib/storage";
 import { cleanTags, STYLE_IDS } from "@/lib/viral";
+import { safeTags, tagsPara } from "@/lib/social";
 import type { Viral } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -133,15 +134,15 @@ export async function POST(req: Request) {
     if (typeof b.title === "string") {
       const t = b.title.split(/\s+/).filter(Boolean).join(" ").slice(0, 80);
       if (t.length < 3) return fail("El título es muy corto");
+      // El título queda como referencia interna, pero NO va al texto de ninguna red.
       upd.title = t;
-      if (pack?.shorts && typeof pack.shorts === "object") pack.shorts = { ...pack.shorts, title: t.slice(0, 70) };
     }
     if (b.hashtags !== undefined) {
-      const tags = cleanTags(b.hashtags, 8);
+      const tags = tagsPara(safeTags(cleanTags(b.hashtags, 8)), 8);
       upd.hashtags = tags;
       if (pack) {
-        for (const [net, cap] of [["tiktok", 5], ["reels", 5]] as const) if (pack[net] && typeof pack[net] === "object") pack[net] = { ...pack[net], hashtags: tags.slice(0, cap) };
-        if (pack.shorts && typeof pack.shorts === "object") pack.shorts = { ...pack.shorts, hashtags: ["#Shorts", ...tags.filter((t) => t.toLowerCase() !== "#shorts")].slice(0, 4) };
+        for (const [net, cap] of [["tiktok", 5], ["reels", 5]] as const) if (pack[net] && typeof pack[net] === "object") pack[net] = { ...pack[net], hashtags: tagsPara(tags, cap) };
+        if (pack.shorts && typeof pack.shorts === "object") pack.shorts = { ...pack.shorts, hashtags: tagsPara(tags, 4) };
       }
     }
     if (typeof b.description === "string") upd.description = b.description.trim().slice(0, 2200);

@@ -14,9 +14,13 @@ const enc = new TextEncoder();
 export const SESSION_DAYS = 30;
 const USERNAME_RE = /^[a-z0-9_.]{3,24}$/;   // mismo patrón que lib/profile.ts
 
-/** Clave con la que se firman las sesiones. En producción siempre hay APP_PASSWORD (el middleware lo exige). */
+/** Clave con la que se firman las sesiones. Nunca una constante adivinable. */
 export function sessionSecret(): string {
-  return process.env.APP_PASSWORD || "clipforge-dev-sin-clave";
+  const s = process.env.SESSION_SECRET || process.env.APP_PASSWORD;
+  if (s) return s;
+  if (process.env.NODE_ENV === "production") throw new Error("Falta SESSION_SECRET/APP_PASSWORD para firmar sesiones");
+  // Solo en desarrollo: aleatoria por proceso, no conocida por terceros.
+  return crypto.randomUUID();
 }
 
 async function hmacHex(secret: string, msg: string): Promise<string> {
