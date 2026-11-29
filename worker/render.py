@@ -69,7 +69,7 @@ WrapStyle: 0
 [V4+ Styles]
 Format: Name,Fontname,Fontsize,PrimaryColour,SecondaryColour,OutlineColour,BackColour,Bold,Italic,Underline,StrikeOut,ScaleX,ScaleY,Spacing,Angle,BorderStyle,Outline,Shadow,Alignment,MarginL,MarginR,MarginV,Encoding
 Style: Cap,Montserrat,{st['size']},&H00{_hex(st['text'])},&H00{_hex(st['text'])},&H00{_hex(st['outline'], '000000')},&H96000000,-1,0,0,0,100,100,0,0,1,{st['outline_w']},6,2,120,120,{margin},1
-Style: Hook,DejaVu Sans,{config.CLIP_HOOK_SIZE},&H0000E0FF,&H0000E0FF,&H00000000,&HC8000000,-1,0,0,0,100,100,0,0,3,10,0,8,80,80,270,1
+Style: Hook,Montserrat,{min(64, config.CLIP_HOOK_SIZE)},&H00FFFFFF,&H00FFFFFF,&H00000000,&H99000000,-1,0,0,0,100,100,0,0,3,3,1,8,86,86,250,1
 
 [Events]
 Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text
@@ -88,7 +88,9 @@ def _esc(text: str, upper: bool) -> str:
     return text.replace("{", "(").replace("}", ")").replace("\\", "/")
 
 
-HOOK_POP = "{\\fad(30,140)\\fscx65\\fscy65\\t(0,130,\\fscx100\\fscy100)\\t(0,130,\\fry1.2)\\blur1.0\\bord3}"   # el gancho aparece ya en el primer cuadro, con golpe de escala, giro, blur y borde (más fuerte)
+# Apertura 2.0: el gancho sigue en el cuadro 0, pero se ve como un Reel real (blanco, caja suave, sin gritos).
+HOOK_POP = "{\\fad(90,220)\\fscx92\\fscy92\\t(0,180,\\fscx100\\fscy100)\\bord2\\shad1}"
+HOOK_YELLOW, HOOK_WHITE = "&H00E0FF&", "&H00FFFFFF&"
 # La palabra que se está diciendo entra grande y SE QUEDA grande hasta que pasa a la siguiente.
 WORD_HOLD = "{\\fscx100\\fscy100\\t(0,40,\\fscx130\\fscy130)\\fad(20,0)\\blur0.5\\bord2}"   # entrada más rápida, fade-in, blur y borde
 LINE_CHARS = 18   # una sola línea: no se parte en dos y no choca con los botones del Reel (más caracteres)
@@ -135,8 +137,14 @@ def build_ass(words, start, end, group=3, layout="crop", style=None, hook=None, 
         return actives[k] if k is not None and 0 <= k < len(actives) else actives[0]
 
     if hook and str(hook).strip():
-        h = _esc(str(hook).strip()[:70], True)
-        lines.append(f"Dialogue: 1,{_t(0.0)},{_t(max(1.0, min(hook_sec, end - start - 0.2)))},Hook,,0,0,0,,{HOOK_POP}{h}\n")
+        # Sin MAYÚSCULAS: solo la primera palabra se pone amarilla para guiar la mirada.
+        h = str(hook).strip()[:70]
+        words_h = h.split(maxsplit=1)
+        if len(words_h) == 2:
+            marked = f"{{\\c{HOOK_YELLOW}}}{_esc(words_h[0], False)}{{\\c{HOOK_WHITE}}} {_esc(words_h[1], False)}"
+        else:
+            marked = f"{{\\c{HOOK_YELLOW}}}{_esc(words_h[0] if words_h else '', False)}"
+        lines.append(f"Dialogue: 1,{_t(0.0)},{_t(max(1.0, min(hook_sec, end - start - 0.2)))},Hook,,0,0,0,,{HOOK_POP}{marked}\n")
 
     sync = config.SUB_SYNC_OFFSET
     limit = max(0.1, tmap(max(0.0, end - start)))

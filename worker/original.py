@@ -16,10 +16,10 @@ DEFAULTS = {
     "smart_start": config.SMART_START,   # empezar en la primera frase fuerte (lo lee main.py)
 }
 
-PROMPT = """Eres el editor de una página de clips de "{show}" para Facebook. Español dominicano natural, sin groserías, sin insultos. Piensa como un editor que quiere que la gente NO pueda dejar de ver el clip. Usa jerga dominicana cuando encaje (klk, vaina, tíguere, chercha, jevi, pariguayo, colmadito, manin). Sé creativo, original y atrevido. Los titulos deben generar curiosidad extrema. El contexto debe ser intrigante y no revelar el final. La encuesta debe dividir opiniones. El caption debe invitar a comentar. El dramómetro debe ser emocionante. Los bandos deben ser claros y opuestos. Sé creativo y original.
+PROMPT = """Eres el editor de una página de clips de "{show}" para Facebook. Español dominicano natural, sin groserías, sin insultos. Piensa como un editor que quiere que la gente NO pueda dejar de ver el clip. Usa jerga dominicana cuando encaje (klk, vaina, tíguere, chercha, jevi, pariguayo, colmadito, manin). Sé creativo, original y atrevido. Los titulos deben generar curiosidad extrema. El contexto debe ser intrigante y no revelar el final. La encuesta debe dividir opiniones. El caption debe invitar a comentar. La tensión se cuenta con el video real, no con etiquetas ni medidores. Los bandos deben ser claros y opuestos. Sé creativo y original.
 Del fragmento saca texto ORIGINAL (no copies frases largas textuales). Devuelve:
 - context: 1 frase (máx 90 caracteres) que ponga en situación a quien no vio el programa SIN contar el final ("Antes de esto, ..."), legible en voz alta. Debe generar curiosidad, no revelar el desenlace. Usa palabras de drama/emoción cuando el clip las tiene.
-- hook: 4 a 8 palabras (máx. 48 caracteres) para poner ARRIBA del video desde el PRIMER CUADRO: una pregunta o duda concreta sobre lo que está por pasar. Nada de "MIRA ESTO" ni "INCREÍBLE": tiene que nombrar algo real del fragmento y dejar la respuesta en suspenso.
+- hook: 4 a 8 palabras (máx. 48 caracteres) para poner ARRIBA del video desde el PRIMER CUADRO: una pregunta o duda concreta sobre lo que está por pasar. Nada de "MIRA ESTO" ni "INCREÍBLE", nada de MAYÚSCULAS GRITADAS, nada de "dramómetro" ni tarjetas: parece un Reel real, no un anuncio. Tiene que nombrar algo real del fragmento y dejar la respuesta en suspenso.
 - outro: 1 pregunta corta (máx 60 caracteres) que divida opiniones y dé ganas de comentar. Evita frases vacías ("¿Qué te parece?"). Que sea polémica pero sin insultos.
 - poll: {{"q":"pregunta de 'quién tiene la razón' (máx 50 car.)","a":"bando A (máx 22 car.)","b":"bando B (máx 22 car.)"}}. Los dos bandos deben ser claros, opuestos y defendibles (nombres de personas o posturas), sin insultos.
 - caption: descripción del post, 2 frases con punto de vista propio, sin spoilear el final, que cierre invitando a comentar.
@@ -157,6 +157,8 @@ Style: Opt,Montserrat,64,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,10
 Style: Cta,Montserrat,70,&H0000E0FF,&H0000E0FF,&H00000000,&H00000000,-1,0,0,0,100,100,2,0,1,6,2,8,60,60,1290,1
 Style: Page,Montserrat,48,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,2,0,1,5,0,8,60,60,1420,1
 Style: Open,DejaVu Sans,72,&H0000E0FF,&H0000E0FF,&H00000000,&HC8000000,-1,0,0,0,100,100,0,0,3,10,0,8,70,70,250,1
+Style: Hook2,Montserrat,58,&H00FFFFFF,&H00FFFFFF,&H00000000,&H99000000,-1,0,0,0,100,100,0,0,3,4,1,8,86,86,250,1
+Style: Chip,Montserrat,38,&H00E6E6E6,&H00E6E6E6,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,3,3,0,2,110,110,330,1
 
 [Events]
 Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text
@@ -165,6 +167,10 @@ Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text
 POP = "{\\fad(180,160)\\fscx75\\fscy75\\t(0,260,\\fscx100\\fscy100)\\blur0.6\\bord1}"
 # Gancho de apertura: entra YA en el primer cuadro, amarillo sobre caja oscura, con golpe de escala.
 OPEN_POP = "{\\fad(20,220)\\fscx62\\fscy62\\t(0,150,\\fscx100\\fscy100)\\bord3}"
+# Apertura 2.0: mismo cuadro 0, pero como un Reel real (blanco, caja suave, sin gritos ni medidor).
+OPEN_SOFT = "{\\fad(90,220)\\fscx92\\fscy92\\t(0,180,\\fscx100\\fscy100)\\bord2\\shad1}"
+YELLOW = "&H00E0FF&"      # ASS usa BGR: amarillo
+WHITE = "&H00FFFFFF&"
 
 
 def grab_frame(clip, at, out):
@@ -289,29 +295,73 @@ def _meter_ass(pct, path, intro=None, show_meter=True, hook=None, hook_sec=3.6):
     Path(path).write_text(_HEAD + ev, encoding="utf-8")
 
 
+def _open_ass(hook, intro=None, path=None, seconds=None, show_context=None):
+    """Apertura 2.0: solo el gancho, encima del video REAL, desde el cuadro 0.
+
+    Nada de DRAMÓMETRO, nada de mayúsculas, nada de párrafos tapando la cara.
+    La primera palabra va en amarillo para dirigir la mirada sin gritar; el resto
+    en blanco dentro de una caja oscura semitransparente. El contexto, si se pide,
+    es un chip pequeño abajo y entra después de que el momento ya empezó.
+    """
+    seconds = config.ORIGINAL_HOOK_SEC if seconds is None else seconds
+    show_context = config.ORIGINAL_CONTEXT_TEXT if show_context is None else show_context
+    end = _ts(max(1.0, min(8.0, float(seconds))))
+    ev = ""
+    if hook:
+        parts = str(hook).strip().split(maxsplit=1)
+        if len(parts) == 2:
+            marked = f"{{\\c{YELLOW}}}{_esc(parts[0])}{{\\c{WHITE}}} {_esc(parts[1])}"
+        else:
+            marked = f"{{\\c{YELLOW}}}{_esc(parts[0]) if parts else ''}"
+        ev += f"Dialogue: 4,0:00:00.00,{end},Hook2,,0,0,0,,{OPEN_SOFT}{marked}\n"
+    if intro and show_context:
+        ev += f"Dialogue: 3,0:00:01.10,0:00:03.40,Chip,,0,0,0,,{{\\fad(180,260)}}{_esc(intro)}\n"
+    Path(path).write_text(_HEAD + ev, encoding="utf-8")
+
+
 def size_cap(total_sec):
     """Bitrate máximo de video (bits/s) para que un archivo de `total_sec` segundos pese a lo más CLIP_MAX_MB."""
     return int(min(10_000_000, max(1_000_000, config.CLIP_MAX_MB * 1_000_000 * 8 / max(total_sec, 1.0) - 192_000)))
 
 
 def concat(parts, out, workdir, vf_extra=None, audio_extra=None, preset=None, fast=False, watermark=None):
-    """Une las partes. `audio_extra` = {índice_de_parte: archivo_de_voz}: mezcla la voz sobre esa parte SIN tarjeta previa."""
+    """Une las partes. `audio_extra` admite una ruta (como antes) o
+    {'file', 'delay', 'volume'} para que la voz entre tarde y bajita sin tapar el audio real."""
     vf_extra = vf_extra or {}
     audio_extra = audio_extra or {}
-    ins, fl = [], []
+    ins, fl, vo_filters = [], [], []
+    vo_labels = {}
     n = len(parts)
     for p in parts:
         ins += ["-i", str(Path(p).resolve())]
     voice_in = {}
     for i in sorted(audio_extra):
-        v = audio_extra[i]
-        if v and Path(v).exists():
-            voice_in[i] = len(ins) // 2
-            ins += ["-i", str(Path(v).resolve())]
+        item = audio_extra[i]
+        v = item.get("file") if isinstance(item, dict) else item
+        if not v or not Path(v).exists():
+            continue
+        idx = len(ins) // 2
+        ins += ["-i", str(Path(v).resolve())]
+        voice_in[i] = idx
+        label = f"[{idx}:a]"
+        if isinstance(item, dict):
+            fx = []
+            delay = int(item.get("delay") or 0)
+            vol = item.get("volume")
+            if delay:
+                fx.append(f"adelay={delay}|{delay}")
+            if vol is not None and abs(float(vol) - 1.0) > 0.001:
+                fx.append(f"volume={float(vol):.2f}")
+            if fx:
+                label = f"[vo{i}]"
+                vo_filters.append(f"[{idx}:a]" + ",".join(fx) + label)
+        vo_labels[i] = label
     for i, p in enumerate(parts):
         extra = (vf_extra[i] + ",") if i in vf_extra else ""
         if i in voice_in:
-            audio = (f"[{i}:a][{voice_in[i]}:a]amix=inputs=2:duration=first:normalize=0,volume=0.85,"
+            # Las tarjetas viejas bajaban toda la mezcla; la apertura nueva solo baja la voz.
+            bajar = "" if isinstance(audio_extra.get(i), dict) else ",volume=0.85"
+            audio = (f"[{i}:a]{vo_labels[i]}amix=inputs=2:duration=first:normalize=0{bajar},"
                      f"aresample=48000,aformat=channel_layouts=stereo[a{i}]")
         else:
             audio = f"[{i}:a]aresample=48000,aformat=channel_layouts=stereo[a{i}]"
@@ -320,7 +370,7 @@ def concat(parts, out, workdir, vf_extra=None, audio_extra=None, preset=None, fa
         fit = "setsar=1" if fast else f"scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos,crop={W}:{H},setsar=1"
         fl.append(f"[{i}:v]fps={FPS},{fit},{extra}format=yuv420p[v{i}];"
                   + audio)
-    graph = ";".join(fl) + ";" + "".join(f"[v{i}][a{i}]" for i in range(n)) + f"concat=n={n}:v=1:a=1[v][a]"
+    graph = ";".join(vo_filters + fl) + ";" + "".join(f"[v{i}][a{i}]" for i in range(n)) + f"concat=n={n}:v=1:a=1[v][a]"
     vmap = "v"
     if watermark and watermark.get("text"):
         wm = str(watermark["text"]).replace(":", "\\:").replace("'", "\\'")
@@ -347,9 +397,9 @@ def concat(parts, out, workdir, vf_extra=None, audio_extra=None, preset=None, fa
 
 
 def wrap_clip(clip, ex, out, workdir, cfg, score=75, hook=None, preset=None, fast=False, subs=None, watermark=None):
-    """Envuelve el clip. intro="cold" (por defecto): el clip arranca EN EL PRIMER CUADRO con el gancho arriba y el
-    contexto debajo; la voz se mezcla SOBRE el video (sin tarjeta que frene). `hook` se quema aquí solo en Transformar,
-    porque en el flujo normal render.py ya lo quemó antes de llegar. intro="card": tarjeta narrada antes (legado).
+    """Apertura 2.0 (intro="cold"): el PRIMER CUADRO es el video real. Sin tarjeta, sin DRAMÓMETRO, sin párrafo.
+    Solo un gancho corto en blanco/amarillo, y la voz entra ~0.9 s después y bajita para no tapar el momento.
+    `hook` se quema aquí solo en Transformar; en el flujo normal render.py ya lo quemó. intro="card" es el legado.
     Al final: encuesta A/B con paneles de color (o la pregunta de cierre), narrada."""
     workdir, stem = Path(workdir), Path(out).stem
     cold = (cfg.get("intro") or config.INTRO_MODE) == "cold"
@@ -362,8 +412,9 @@ def wrap_clip(clip, ex, out, workdir, cfg, score=75, hook=None, preset=None, fas
         if cold:
             parts.append(clip)
             v1 = voice(ex["context"], "v1") if ex.get("context") else None
-            if v1:                       # voz propia desde el primer segundo, SIN pantalla de espera
-                audio_extra[0] = v1
+            if v1:   # el audio REAL manda: la voz propia entra después y queda abajo
+                audio_extra[0] = {"file": v1, "delay": config.ORIGINAL_VOICE_DELAY_MS,
+                                  "volume": config.ORIGINAL_VOICE_VOLUME}
                 temp.append(v1)
         else:
             v1 = voice(ex["context"], "v1")
@@ -381,17 +432,25 @@ def wrap_clip(clip, ex, out, workdir, cfg, score=75, hook=None, preset=None, fas
             b = make_card(ex["outro"], cfg["page"], 2.8, workdir / f"{stem}_out.mp4", workdir, v2, bg=bg_out, fast=fast)
         temp += [b, v2]
         parts.append(b)
-        if cfg["meter"] or cold or (cold and hook):
+        overlays = []
+        if cold:
+            # Apertura limpia: gancho arriba desde el cuadro 0; el DRAMÓMETRO se fue (espantaba a la gente).
+            if hook:
+                mass = workdir / f"{stem}_open.ass"
+                _open_ass(hook, ex.get("context"), mass)
+                overlays.append(mass.name)
+                temp.append(mass)
+        elif cfg["meter"]:
             mass = workdir / f"{stem}_meter.ass"
-            _meter_ass(score, mass, intro=ex["context"] if cold else None, show_meter=bool(cfg["meter"]),
-                       hook=hook if cold else None)
-            key = 0 if cold else 1
-            filters = [f"subtitles={mass.name}"]
-            if subs and Path(subs).exists():   # capciones del directo: se queman en el mismo encode final
-                filters.append(f"subtitles={Path(subs).name}")
-                temp.append(Path(subs))
-            extra[key] = ",".join(filters)
+            _meter_ass(score, mass, intro=None, show_meter=True)
+            overlays.append(mass.name)
             temp.append(mass)
+        if subs and Path(subs).exists():   # capciones del directo: se queman en el mismo encode final
+            overlays.append(Path(subs).name)
+            temp.append(Path(subs))
+        if overlays:
+            key = 0 if cold else 1
+            extra[key] = ",".join(f"subtitles={n}" for n in overlays)
         concat(parts, out, workdir, extra, audio_extra, preset=preset, fast=fast, watermark=watermark)
     finally:
         for p in temp:

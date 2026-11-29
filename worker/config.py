@@ -234,6 +234,12 @@ SHOW_NAME = os.environ.get("SHOW_NAME", "La Casa de Alofoke 3")
 PAGE_NAME = os.environ.get("PAGE_NAME", "Tu página")
 CREDIT_LINE = os.environ.get("CREDIT_LINE", "Contenido de La Casa de Alofoke, usado con permiso de Alofoke.")
 NARRATOR_VOICE = os.environ.get("NARRATOR_VOICE", "es-DO-EmilioNeural")   # es-DO-RamonaNeural = voz femenina dominicana
+# --- Apertura 2.0: el primer cuadro es el video, no una tarjeta ---
+# La voz entra un poco después y baja, para que el sonido REAL del momento mande.
+ORIGINAL_HOOK_SEC = min(6.0, max(1.0, float(os.environ.get("ORIGINAL_HOOK_SEC") or 2.6)))
+ORIGINAL_VOICE_DELAY_MS = min(3000, max(0, int(float(os.environ.get("ORIGINAL_VOICE_DELAY_MS") or 900))))
+ORIGINAL_VOICE_VOLUME = min(1.0, max(0.0, float(os.environ.get("ORIGINAL_VOICE_VOLUME") or 0.55)))
+ORIGINAL_CONTEXT_TEXT = (os.environ.get("ORIGINAL_CONTEXT_TEXT") or "0").strip().lower() in ("1", "true", "yes", "on")
 # --- Publicación automática en Facebook (opcional) ---
 FB_AUTOPUBLISH = (os.environ.get("FB_AUTOPUBLISH") or "0").strip().lower() in ("1", "true", "yes", "on")
 FB_PAGE_ID = os.environ.get("FB_PAGE_ID", "").strip()

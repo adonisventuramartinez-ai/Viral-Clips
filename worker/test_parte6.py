@@ -68,6 +68,8 @@ import re  # noqa: E402
 import postfx  # noqa: E402
 
 root = Path(os.environ.get("CLIPFORGE_ROOT") or Path(__file__).resolve().parent.parent)   # en Docker se puede pasar la raíz de la web
+if not (root / "app/api/jobs/route.ts").exists() and (Path(__file__).resolve().parent / "app/api/jobs/route.ts").exists():
+    root = Path(__file__).resolve().parent   # el contenedor copia los tests a /app (no a /app/worker)
 
 
 def chunk(order, seed, gain=1.0):

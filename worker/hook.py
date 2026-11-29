@@ -134,6 +134,12 @@ def clean_hook(h, max_words=8, max_chars=46):
     h = " ".join(h.split()).strip(" -–—:;,")
     if not h:
         return ""
+    # La IA a veces devuelve el gancho GRITADO en MAYÚSCULAS. En pantalla parece publicidad;
+    # aquí lo bajamos a lectura natural (el video real ya pone la emoción).
+    letras = [c for c in h if c.isalpha()]
+    if letras and sum(c.isupper() for c in letras) / len(letras) > 0.8:
+        i = next(i for i, c in enumerate(h) if c.isalpha())
+        h = h[:i] + h[i].upper() + h[i + 1:].lower()
     parts = h.split()
     cut = False
     while parts and (len(parts) > max_words or len(" ".join(parts)) > max_chars):
@@ -242,4 +248,6 @@ def best_hook(ai_hook, title, words, start, end, context=""):
     if d and not is_generic(d):
         return d
     t = clean_hook(title)   # el título se deja intacto: es el último recurso, no un gancho de IA
-    return t or "MIRA ESTO"
+    # Antes ponía "MIRA ESTO" cuando no había nada: era justo lo que hacía swipepeople.
+    # Mejor NO poner texto que dejar un clickbait vacío; el video real ya engancha.
+    return t or ""

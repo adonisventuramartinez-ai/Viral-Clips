@@ -57,8 +57,9 @@ config.AUTO_NETWORKS = []
 clip = {"id": "c1", "title": "Pelea en vivo", "storage_path": "s/c1.mp4", "hashtags": ["#a"],
         "pack": {"reels": {"caption": "Mira esto\n¿Qué piensas?", "hashtags": ["#fyp", "#r"]},
                  "shorts": {"title": "Se armó", "description": "Resumen corto", "hashtags": ["#Shorts", "#s"]}}}
-check("caption reels", "Mira esto" in poster.caption(clip, "instagram")[1] and "#r" in poster.caption(clip, "facebook")[1])
-check("caption youtube usa título de shorts", poster.caption(clip, "youtube")[0] == "Se armó" and "Resumen corto" in poster.caption(clip, "youtube")[1])
+check("caption reels sin título ni clickbait", poster.caption(clip, "instagram")[0] == "" and "Mira esto" not in poster.caption(clip, "instagram")[1])
+check("caption limpia solo lleva hashtags de marca", "#lacasadealofoke3" in poster.caption(clip, "facebook")[1] and "#fyp" not in poster.caption(clip, "facebook")[1].lower())
+check("caption youtube usa frase corta en vez de título", poster.caption(clip, "youtube")[0] != "Se armó" and "Resumen corto" not in poster.caption(clip, "youtube")[1])
 
 
 # ---- base simulada
@@ -124,7 +125,7 @@ check("ids externos guardados", (P["p1"]["external_id"], P["p2"]["external_id"],
 check("el futuro NO se publica", P["p4"]["status"] == "queued")
 check("clip borrado => error claro", P["p5"]["status"] == "error" and "ya no existe" in P["p5"]["error"])
 check("instagram recibió URL firmada", ig.calls[0][0].startswith("https://x.supabase.co/signed/"))
-check("youtube recibió bytes, título y tags", yt.calls[0][0] == b"video-bytes" and yt.calls[0][1] == "Se armó" and "#s" in yt.calls[0][3])
+check("youtube recibió bytes y caption limpia", yt.calls[0][0] == b"video-bytes" and yt.calls[0][1] == "Clip" and "#lacasadealofoke3" in yt.calls[0][2] and "Resumen corto" not in yt.calls[0][2])
 check("se reservó ANTES de publicar", db.log.index(("claim", "p1")) < db.log.index(("update", "p1", "published")))
 n2 = poster.tick(db, fb=fb, ig=ig, yt=yt)
 check("segunda vuelta no repite nada", n2 == 0 and len(fb.calls) == 1 and len(ig.calls) == 1)

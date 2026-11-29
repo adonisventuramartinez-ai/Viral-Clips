@@ -128,7 +128,8 @@ def render_original_live(win, t, out, work):
               "size": config.WATERMARK_SIZE, "opacity": config.WATERMARK_OPACITY}
     try:
         original.wrap_clip(norm, ex, out, Path(work), ocfg,
-                           score=int((t.get("m") or {}).get("score") or 75), hook=t.get("hook"),
+                           score=int((t.get("m") or {}).get("score") or 75),
+                           hook=t.get("hook") if ocfg["intro"] == "cold" else None,
                            preset="ultrafast", fast=True, subs=caps, watermark=wm)
     except Exception as e:  # noqa: BLE001 (si falla la voz, se sube el vertical limpio)
         print(f"  aviso: Modo Original en vivo falló ({type(e).__name__}: {str(e)[:120]}); subo el vertical", flush=True)

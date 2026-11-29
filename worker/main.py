@@ -246,13 +246,13 @@ def process_transform(job):
             ocfg["enabled"] = str(want).lower() not in ("0", "false", "no", "off")
         if config.TRANSFORM_ALWAYS_ORIGINAL:
             ocfg["enabled"] = True
-        # Anti-penalización: voz y tarjetas propias desde el primer segundo.
+        # Apertura 2.0: el momento real manda desde el cuadro 0. Ni tarjeta ni DRAMÓMETRO (la gente se iba).
         ocfg["intro"] = config.TRANSFORM_INTRO
         ocfg["narrate"] = True
-        ocfg["meter"] = True
+        ocfg["meter"] = False
         ocfg["poll"] = True
         ex = original.extras(text, ocfg)
-        # Apertura en frío: el gancho sale arriba en el cuadro 0 (sin tarjeta previa) y la voz se oye sobre el video.
+        # Gancho limpio arriba en el cuadro 0; la voz entra después y bajita sobre el audio original.
         vdur = _probe_duration(norm)
         ex["context"] = hooks.opening_context(ex, words, 0.0)
         opener = hooks.best_hook(ex.get("hook") or payload.get("hook"),
@@ -389,8 +389,9 @@ def process(job):
                 m["hook"] = hooks.best_hook(m.get("hook"), m["title"], words, m["start"], m["end"])
             except Exception as e:  # noqa: BLE001  (es un extra: si falla, el clip sale como lo eligió la IA)
                 print(f"  Gancho: no pude mejorarlo ({type(e).__name__}: {str(e)[:100]})", flush=True)
+            # Si no hay gancho concreto, NO se inventa uno con el título: el video real entra limpio.
             render_clip(video, words, m["start"], m["end"], out, work, custom_crop=custom_crop, layout=clip_layout, brand=logo,
-                        hook=m.get("hook") or m["title"], profile=prof, opts=opts)
+                        hook=m.get("hook"), profile=prof, opts=opts)
 
             txt = " ".join(w["w"] for w in words if m["start"] <= w["start"] <= m["end"])
             if config.PACK:     # textos por red + 3 ganchos alternativos

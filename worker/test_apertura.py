@@ -1,4 +1,4 @@
-"""Apertura que engancha: gancho afilado + transformar en frío + voz sobre el video."""
+"""Apertura 2.0: gancho limpio en el cuadro 0, sin dramómetro y con la voz detrás del momento real."""
 import subprocess
 import tempfile
 from pathlib import Path
@@ -6,6 +6,7 @@ from pathlib import Path
 import config
 import hook
 import original
+import render
 
 ok = 0
 
@@ -30,7 +31,7 @@ check("transformar arranca en frío", config.TRANSFORM_INTRO == "cold")
 # --- El gancho plano se vuelve duda; el que ya impacta no se toca
 check("gancho con impacto intacto", hook.sharpen("Le dijo la verdad en su cara") == "Le dijo la verdad en su cara")
 check("gancho plano se vuelve pregunta", hook.sharpen("Eso pasó ayer en la casa").startswith("¿"))
-check("gancho genérico no se adorna", hook.sharpen("MIRA ESTO") == "MIRA ESTO")
+check("gancho genérico no se adorna", hook.sharpen("MIRA ESTO") == hook.clean_hook("MIRA ESTO") == "Mira esto")
 check("pregunta sigue pregunta", hook.sharpen("¿Quién se atrevió?") == "¿Quién se atrevió?")
 
 # --- best_hook sigue firme con los casos clásicos
@@ -91,5 +92,48 @@ with tempfile.TemporaryDirectory() as td:
     cmd = captured["cmd"]
     check("concat mezcla voz sobre el clip", "amix=inputs=2:duration=first:normalize=0" in " ".join(cmd))
     check("concat trae la voz como entrada", str(voice.resolve()) in cmd)
+
+# --- Apertura 2.0: el gancho NO grita y NO viene con dramómetro
+with tempfile.TemporaryDirectory() as td:
+    ass = Path(td) / "open2.ass"
+    original._open_ass("¿Quién se atrevió?", "Antes de esto, ya discutían", ass)
+    t = ass.read_text(encoding="utf-8")
+    check("apertura limpia no muestra dramómetro", "DRAMÓMETRO" not in t and ",Meter," not in t)
+    check("el gancho sale en el cuadro 0 con estilo suave", "0:00:00.00" in t and ",Hook2," in t and "Style: Hook2," in t)
+    check("el gancho conserva mayúsculas/minúsculas", "Quién" in t and "atrevió" in t and "¿QUIÉN" not in t)
+    check("la primera palabra se destaca en amarillo", original.YELLOW in t and original.WHITE in t)
+    check("el contexto NO tapa el video por defecto", "Antes de esto" not in t)
+    original._open_ass("¿Y ahora?", "Antes de esto, ya discutían", ass, show_context=True)
+    t2 = ass.read_text(encoding="utf-8")
+    check("el contexto opcional va en chip pequeño", ",Chip," in t2 and "0:00:01.10" in t2)
+
+    check("voz entra tarde y bajita", 0 < config.ORIGINAL_VOICE_DELAY_MS <= 3000 and 0 < config.ORIGINAL_VOICE_VOLUME < 1)
+    work = Path(td)
+    clip = work / "clip.mp4"
+    clip.write_bytes(b"x")
+    voice = work / "voice.mp3"
+    voice.write_bytes(b"x")
+    captured = {}
+
+    def fake_run2(cmd, **kw):
+        captured["cmd"] = cmd
+        return subprocess.CompletedProcess(cmd, 0, stdout="60")
+
+    old_run = original.subprocess.run
+    try:
+        original.subprocess.run = fake_run2
+        original.concat([clip], work / "out2.mp4", work,
+                        audio_extra={0: {"file": voice, "delay": 900, "volume": 0.55}})
+    finally:
+        original.subprocess.run = old_run
+    g = " ".join(captured["cmd"])
+    check("la voz se retrasa 900 ms y baja a 0.55", "adelay=900|900" in g and "volume=0.55" in g)
+    check("el audio original ya NO se baja", ",volume=0.85" not in g)
+
+# --- El gancho quemado por render.py tampoco grita (clips normales y en vivo)
+quemado = render.build_ass([], 0.0, 10.0, hook="¿Quién se atrevió?")
+check("gancho quemado conserva el texto", "Quién" in quemado and "atrevió" in quemado)
+check("gancho quemado NO va en MAYÚSCULAS", "¿QUIÉN" not in quemado)
+check("estilo de gancho suave", "Style: Hook,Montserrat" in quemado and "fscx65" not in quemado and "\\blur1.0" not in quemado)
 
 print(f"OK: {ok} comprobaciones de apertura")

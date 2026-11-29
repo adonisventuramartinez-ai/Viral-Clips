@@ -85,7 +85,7 @@ try:
     raise SystemExit("debió fallar")
 except transcribe._UseLocal:
     pass
-assert transcribe._key_dead == {"gsk_a", "gsk_b", "gsk_c"}
+assert set(transcribe._key_dead) == {"gsk_a", "gsk_b", "gsk_c"} and all(v > time.time() for v in transcribe._key_dead.values())
 
 # ---- 4) empalme de trozos: una palabra en la frontera sale UNA vez y completa
 # Audio simulado de 25 s con trozos de 10 s y 2 s de margen. Palabras cada 1 s: w0..w24 (start=i, end=i+0.8)

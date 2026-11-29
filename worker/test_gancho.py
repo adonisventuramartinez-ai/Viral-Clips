@@ -69,6 +69,7 @@ check("máximo 44 caracteres", len(hook.clean_hook("a" * 10 + " " + "palabra " *
 check("no termina en 'de la'", not hook.clean_hook("Esto fue lo que pasó con el hijo de la vecina del frente en la casa").split()[-1].rstrip("…").lower() in hook.TAIL_STOP)
 check("vacío queda vacío", hook.clean_hook("   ") == "" and hook.clean_hook(None) == "")
 check("conserva ? y !", hook.clean_hook("¿Quién tiene la razón?") == "¿Quién tiene la razón?")
+check("gancho gritado se baja a natural", hook.clean_hook("¿QUIÉN SE ATREVIÓ?") == "¿Quién se atrevió?")
 
 # ---- genéricos
 check("genérico detectado", hook.is_generic("¡MIRA ESTO!") and hook.is_generic("Nadie lo esperaba") and hook.is_generic("wow"))
@@ -82,7 +83,7 @@ check("usa el gancho de la IA si dice algo", hook.best_hook("Le dijo la verdad e
 d = hook.best_hook("¡MIRA ESTO!", "Título largo del clip que no cabe", cw, 0.0, ce)
 check("gancho genérico se cambia por uno del clip", "verdad" in d.lower() and d.lower() != "mira esto")
 check("si no hay transcripción usa el título", hook.best_hook("", "La pelea del año", [], 0.0, 30.0) == "La pelea del año")
-check("último recurso nunca queda vacío", hook.best_hook("", "", [], 0.0, 30.0) == "MIRA ESTO")
+check("sin gancho concreto no se pone clickbait", hook.best_hook("", "", [], 0.0, 30.0) == "")
 risky = mk("Ese estafador me robó todo mi dinero ayer mismo. Después lo vimos salir corriendo por la puerta.")
 check("no usa una frase con insultos como gancho", "estafador" not in hook.best_hook("wow", "", risky, 0.0, risky[-1]["end"] + 0.1).lower())
 check("gancho de la IA con insulto se descarta", "estafador" not in hook.best_hook("Ese estafador lo hizo otra vez", "Otro título", [], 0.0, 30.0).lower())
