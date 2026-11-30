@@ -142,6 +142,13 @@ export default function ClipCard({ clip, onDeleted, onAdjusted }: { clip: Clip; 
       </div>
       <div className="meta">
         <p>{title}</p>
+        {!!Object.keys(clip.formats || {}).length && (
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", margin: "4px 0" }}>
+            {Object.entries(clip.formats || {}).map(([kind, f]) => f?.downloadUrl
+              ? <a key={kind} className="pill ghost" style={{ fontSize: 11, padding: "2px 8px" }} href={f.downloadUrl} target="_blank" rel="noreferrer">⬇ {f.label || (kind === "square" ? "1:1" : "16:9")}</a>
+              : <span key={kind} className="pill ghost" style={{ fontSize: 11, padding: "2px 8px" }}>{f?.label || (kind === "square" ? "1:1" : "16:9")}</span>)}
+          </div>
+        )}
         <small><span className="viral">{clip.score}% viral</span> · {clip.seconds ? `${clip.seconds} s · ` : ""}{clip.sizeMb} MB · {clip.start}–{clip.end}</small>
         {clip.reason && <small style={{ display: "block", marginTop: 6, fontFamily: "inherit" }}>{clip.reason}</small>}
 

@@ -530,7 +530,10 @@ def process_live(job):
                 m["title"] = str(v["title"])[:100]
         except Exception as e:  # noqa: BLE001
             print(f"  aviso: análisis viral del clip en vivo falló ({type(e).__name__}: {str(e)[:100]})", flush=True)
-        db.save_clip(sid, t["user_id"], m, path, out.stat().st_size, in_clip)
+        clip_id = db.save_clip(sid, t["user_id"], m, path, out.stat().st_size, in_clip)
+        notify = getattr(db, "notify", None)
+        if notify:
+            notify(t.get("user_id"), "Clip del directo listo", m["title"], url=f"/editor/{clip_id}", tipo="ok", clip_id=clip_id)
 
         for p in (lst, win_ts, win, out):   # borramos todos los temporales
             p.unlink(missing_ok=True)

@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import Link from "next/link";
+import { downloadCaptions } from "@/lib/captions";
 
 type EditorClip = {
   id: string;
@@ -23,6 +24,7 @@ type EditorClip = {
   publish_status?: "scheduled" | "published" | "error" | null;
   viral?: { hook_score?: number; thumb_text?: string } | null;
   captions?: Word[] | string | null;
+  formats?: Record<string, { path?: string; label?: string; url?: string; downloadUrl?: string }> | null;
 };
 
 type Tab = "recorte" | "transcripcion" | "encuadre" | "texto" | "miniatura" | "publicar";
@@ -70,6 +72,7 @@ export default function EditorPage({ params }: { params: { id: string } }) {
   const [pubStatus, setPubStatus] = useState<string>("pending");
   const [quality, setQuality] = useState("1080p");
   const [narrate, setNarrate] = useState(false);
+  const [formatBusy, setFormatBusy] = useState<string | null>(null);
   const [drag, setDrag] = useState<"start" | "end" | null>(null);
   const video = useRef<HTMLVideoElement | null>(null);
   const timeline = useRef<HTMLDivElement | null>(null);
@@ -118,6 +121,26 @@ export default function EditorPage({ params }: { params: { id: string } }) {
       setWhen(c.scheduled_at ? String(c.scheduled_at).slice(0, 16) : "");
     } catch { /* silencioso: el editor sigue funcionando con lo que ya tenía */ }
   }, [params.id]);
+
+  async function requestFormat(kind: "square" | "wide") {
+    setFormatBusy(kind);
+    try {
+      const r = await fetch(`/api/clips/${params.id}/formats`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ format: kind }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || "No se pudo pedir el formato");
+      setNote({ ok: true, text: `${kind === "square" ? "1:1" : "16:9"} en cola. Se actualiza solo cuando el worker termine.` });
+      for (let i = 0; i < 12; i++) {
+        await new Promise((res) => setTimeout(res, 5000));
+        await refresh();
+      }
+    } catch (e: any) {
+      setNote({ ok: false, text: e?.message || "No se pudo pedir el formato" });
+    } finally {
+      setFormatBusy(null);
+    }
+  }
 
   const seek = useCallback((t: number) => {
     const v = video.current;
@@ -363,6 +386,20 @@ export default function EditorPage({ params }: { params: { id: string } }) {
         <span className="pill ghost">{clip.sourceKind === "live" ? "Directo" : "Video"}</span>
         {(metaDirty || needsRender) && <span className="pill" style={{ fontSize: 11 }}>Cambios sin guardar</span>}
         {clip.downloadUrl && <a className="btn ghost sm" href={clip.downloadUrl} target="_blank" rel="noreferrer">⬇ Descargar</a>}
+        <button className="btn ghost sm" disabled={!Array.isArray(clip.captions) && typeof clip.captions !== "string"}
+          onClick={() => { if (!downloadCaptions(clip.captions, clip.title || "clip", "srt")) setNote({ ok: false, text: "Este clip no tiene transcripción para exportar" }); }}
+          title="Descargar subtítulos .srt">SRT</button>
+        <button className="btn ghost sm" disabled={!Array.isArray(clip.captions) && typeof clip.captions !== "string"}
+          onClick={() => { if (!downloadCaptions(clip.captions, clip.title || "clip", "vtt")) setNote({ ok: false, text: "Este clip no tiene transcripción para exportar" }); }}
+          title="Descargar subtítulos .vtt">VTT</button>
+        <button className="btn ghost sm" disabled={!clip.videoUrl || !!formatBusy} onClick={() => requestFormat("square")}>
+          {formatBusy === "square" ? "…" : "◻ 1:1"}
+        </button>
+        <button className="btn ghost sm" disabled={!clip.videoUrl || !!formatBusy} onClick={() => requestFormat("wide")}>
+          {formatBusy === "wide" ? "…" : "▭ 16:9"}
+        </button>
+        {clip.formats?.square?.downloadUrl && <a className="btn ghost sm" href={clip.formats.square.downloadUrl} target="_blank" rel="noreferrer">⬇ 1:1</a>}
+        {clip.formats?.wide?.downloadUrl && <a className="btn ghost sm" href={clip.formats.wide.downloadUrl} target="_blank" rel="noreferrer">⬇ 16:9</a>}
         <button className="btn ghost sm" disabled={busy || !metaDirty} onClick={saveDraft}>💾 Guardar borrador</button>
         <button className="btn" disabled={busy || disabledRender || !needsRender} onClick={renderChanges}>{busy ? "Trabajando…" : "🎞 Renderizar cambios"}</button>
       </div>

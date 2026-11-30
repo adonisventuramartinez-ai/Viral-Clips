@@ -155,6 +155,10 @@ def tick(db=None, **pubs):
             db.update_post(post["id"], status="published", external_id=str(ext), error=None,
                            published_at=datetime.now(timezone.utc).isoformat())
             done += 1
+            notify = getattr(db, "notify", None)
+            if notify:
+                notify(clip.get("user_id"), f"Publicado en {post['network']}", clip.get("title") or "Clip",
+                       url=f"/editor/{post['clip_id']}", tipo="publicacion", clip_id=post["clip_id"])
             print(f"  Publicado en {post['network']}: «{(clip or {}).get('title')}»", flush=True)
         except Exception as e:  # noqa: BLE001
             print(f"  Publicado en {post['network']} pero NO confirmado en BD ({type(e).__name__}: {str(e)[:100]})", flush=True)

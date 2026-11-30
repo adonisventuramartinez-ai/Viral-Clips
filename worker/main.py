@@ -284,7 +284,10 @@ def process_transform(job):
         db.upload_clip(path, out)
         sync = config.SUB_SYNC_OFFSET
         words = [{**w, "start": w["start"] + sync, "end": w["end"] + sync} for w in words]
-        db.save_clip(sid, src.get("user_id"), m, path, out.stat().st_size, words)
+        clip_id = db.save_clip(sid, src.get("user_id"), m, path, out.stat().st_size, words)
+        notify = getattr(db, "notify", None)
+        if notify:
+            notify(src.get("user_id"), "Clip listo", base["title"], url=f"/editor/{clip_id}", tipo="ok", clip_id=clip_id)
         db.set_source(sid, status="done", title=base["title"])
         db.finish_job(job["id"], ok=True)
         print(f"Transformación lista: {base['title']} ({base['abs_end']:.0f} s) · {st.summary()}", flush=True)
@@ -442,7 +445,10 @@ def process(job):
             sync = config.SUB_SYNC_OFFSET
             in_clip = [{"w": w["w"], "start": w["start"] - m["start"] + sync, "end": w["end"] - m["start"] + sync}
                        for w in words if m["start"] <= w["start"] <= m["end"]]
-            db.save_clip(sid, src.get("user_id"), m, path, out.stat().st_size, in_clip)
+            clip_id = db.save_clip(sid, src.get("user_id"), m, path, out.stat().st_size, in_clip)
+            notify = getattr(db, "notify", None)
+            if notify:
+                notify(src.get("user_id"), "Clip listo", m["title"], url=f"/editor/{clip_id}", tipo="ok", clip_id=clip_id)
             gate_ok = ((not config.VIRAL) or (m.get("viral") or {}).get("verdict") == "ready") and not db.require_approval()   # solo lo que pasó el área viral (y con tu aprobación si la pediste)
             if config.FB_AUTOPUBLISH and gate_ok and published < config.FB_MAX_PER_JOB and m.get("score", 0) >= config.FB_MIN_SCORE:
                 if publisher.publish_reel(out, packager.caption_for(m, "reels") if m.get("pack") else (m.get("description") or m["title"])):
@@ -463,7 +469,10 @@ def process(job):
                            "description": original.description(mm, {"caption": f"Los {len(best)} mejores momentos de {ocfg['show']}. ¿Cuál fue el tuyo?"}, ocfg)})
                 path = f"{sid}/{cid}.mp4"
                 db.upload_clip(path, out)
-                db.save_clip(sid, src.get("user_id"), mm, path, out.stat().st_size, [])
+                clip_id = db.save_clip(sid, src.get("user_id"), mm, path, out.stat().st_size, [])
+                notify = getattr(db, "notify", None)
+                if notify:
+                    notify(src.get("user_id"), "TOP listo", head, url=f"/editor/{clip_id}", tipo="ok", clip_id=clip_id)
                 print(f"  TOP listo: {head}", flush=True)
             except Exception as e:  # noqa: BLE001
                 print(f"  TOP: no pude armarlo ({type(e).__name__}: {str(e)[:120]})", flush=True)
@@ -497,6 +506,9 @@ def handle(job):
         elif job["type"] == "search":
             import search
             search.process(job)
+        elif job["type"] == "format":
+            import formats
+            formats.process(job)
         elif job["type"] == "clip":
             if (job.get("payload") or {}).get("preview"):
                 import preview

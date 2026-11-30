@@ -36,7 +36,7 @@ def requeue_stale(hours=3):
 _queue_cols_ok = True   # pasa a False si jobs aún no tiene priority/run_after (migración 0008)
 
 
-def claim_job(types=("download", "record", "clip", "transform", "text_to_video", "search")):
+def claim_job(types=("download", "record", "clip", "transform", "text_to_video", "search", "format")):
     """Toma el trabajo más urgente: primero prioridad alta, luego el más antiguo; salta los que esperan un reintento."""
     global _queue_cols_ok
     res = None
@@ -287,6 +287,21 @@ def get_clip(clip_id):
 
 def update_clip(clip_id, **fields):
     sb.table("clips").update(fields).eq("id", clip_id).execute()
+
+
+def notify(user_id, titulo, cuerpo="", url=None, tipo="info", clip_id=None):
+    """Aviso para la campana del panel. Nunca rompe el flujo si falta la migración 0024."""
+    row = {"titulo": str(titulo)[:140], "cuerpo": str(cuerpo or "")[:300], "tipo": tipo}
+    if user_id:
+        row["user_id"] = user_id
+    if clip_id:
+        row["clip_id"] = clip_id
+    if url:
+        row["url"] = url
+    try:
+        sb.table("notificaciones").insert(row).execute()
+    except Exception as e:  # noqa: BLE001
+        print(f"  Aviso: no pude guardar notificación ({type(e).__name__}: {str(e)[:80]})", flush=True)
 
 
 def remove_file(path):

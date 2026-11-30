@@ -112,7 +112,17 @@ export async function POST(req: NextRequest) {
       titulo: title || null,
       mensaje: message || null,
     });
-    if (r?.ok && r?.id) await recordarPublicacion(postId, pageId, r.id);
+    if (r?.ok && r?.id) {
+      await recordarPublicacion(postId, pageId, r.id);
+      try {
+        await supabaseAdmin.from("notificaciones").insert({
+          titulo: "Publicado por el piloto",
+          cuerpo: (title || "Clip").slice(0, 300),
+          tipo: "publicacion",
+          url: "/biblioteca",
+        });
+      } catch {} // la campana es un extra: si falta la migración, el post ya salió
+    }
     return NextResponse.json(r);
   } catch (e: any) {
     return NextResponse.json({ ok: false, error: String(e?.message || e).slice(0, 300) }, { status: 500 });

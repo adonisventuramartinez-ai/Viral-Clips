@@ -49,7 +49,7 @@ def decide(job, exc) -> dict:
 
 
 # Prioridad según el tipo de trabajo: un directo no puede esperar, un ajuste de clip lo espera una persona
-PRIORITY = {"record": 10, "clip": 5, "download": 0}
+PRIORITY = {"record": 10, "clip": 5, "format": 2, "download": 0}
 
 
 def priority_of(job_type: str, urgent: bool = False) -> int:

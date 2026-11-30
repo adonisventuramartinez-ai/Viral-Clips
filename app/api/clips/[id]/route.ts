@@ -20,6 +20,19 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
     data.storage_path ? signClipPaths([data.storage_path], 3600, true, db) : Promise.resolve([]),
   ]);
   const byPath = new Map(view.map((x) => [x.path, x.signedUrl]));
+  const formats = (data.formats && typeof data.formats === "object" ? data.formats : {}) as Record<string, any>;
+  const fmtPaths = Object.values(formats).map((f) => f?.path).filter((p): p is string => !!p);
+  if (fmtPaths.length) {
+    const [fv, fd] = await Promise.all([
+      signClipPaths(fmtPaths, 3600, false, db),
+      signClipPaths(fmtPaths, 3600, true, db),
+    ]);
+    const v = new Map(fv.map((x) => [x.path, x.signedUrl]));
+    const d = new Map(fd.map((x) => [x.path, x.signedUrl]));
+    for (const f of Object.values(formats)) {
+      if (f?.path) { f.url = v.get(f.path) ?? null; f.downloadUrl = d.get(f.path) ?? null; }
+    }
+  }
   return NextResponse.json({
     clip: {
       ...data,

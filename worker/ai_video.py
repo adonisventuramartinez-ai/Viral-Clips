@@ -339,7 +339,10 @@ def process_text_to_video(job):
             "abs_end": _probe_duration(final) or total,
             "description": f"{prompt}\n\nEstilo: {style}" + (" · música de fondo" if music else ""),
         }
-        db.save_clip(sid, src.get("user_id"), m, path, final.stat().st_size, [])
+        clip_id = db.save_clip(sid, src.get("user_id"), m, path, final.stat().st_size, [])
+        notify = getattr(db, "notify", None)
+        if notify:
+            notify(src.get("user_id"), "Video IA listo", m["title"], url=f"/editor/{clip_id}", tipo="ok", clip_id=clip_id)
         db.set_source(sid, status="done", title=m["title"])
         db.finish_job(job["id"], ok=True)
         print(f"Video IA listo: {m['title']} ({m['abs_end']:.0f} s) · {st.summary()}", flush=True)
